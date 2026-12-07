@@ -13,7 +13,8 @@
 </head>
 <body>
 
-  <div class="website-ticket">
+  <div class="page-layout">
+    <div class="website-ticket">
 
     <!-- ==================== HERO HEADER STARTS ==================== -->
     <header class="hero-poster">
@@ -33,8 +34,8 @@
         <button type="button" class="btn-utility btn-guest" id="loginBtn">
           <span id="user-display-name">Se connecter</span>
         </button>
-        <button type="button" class="btn-utility btn-logout hidden" id="logoutBtn" title="Se déconnecter" style="padding: 6px 10px; background: rgba(220, 53, 69, 0.2); border-color: #dc3545; color: #ff6b6b;">
-          ✕
+        <button type="button" class="btn-utility btn-logout hidden" id="logoutBtn" title="Se déconnecter">
+          Se déconnecter
         </button>
       </div>
 
@@ -47,6 +48,8 @@
           <a href="#vote" class="nav-link active" data-tab="vote-section">Vos suggestions</a>
           <span class="menu-star">★</span>
           <a href="#popcorn" class="nav-link" data-tab="popcorn-section">Popcorn</a>
+          <span class="menu-star">★</span>
+          <a href="#stats" class="nav-link" data-tab="stats-section">Statistiques</a>
         </div>
         <div class="separator-line"></div>
       </nav>
@@ -115,6 +118,61 @@
         <!-- Grille des produits Popcorn & Snacks -->
         <div class="snack-grid" id="snacks-grid">
           <div class="loading-state" style="color: var(--text-muted); padding: 2rem 0;">Chargement du menu...</div>
+        </div>
+      </section>
+
+      <!-- 4. STATISTIQUES & GESTION ADMIN SECTION -->
+      <section id="stats-section" class="tab-content">
+        <div class="section-header">
+          <h2>STATISTIQUES</h2>
+          <p>Palmarès de la communauté : cinéphiles, amateurs de popcorn et programmateurs.</p>
+        </div>
+
+        <!-- Résumé général -->
+        <div class="stats-summary-grid" id="stats-summary-grid">
+          <div class="stats-kpi-card">
+            <span class="stats-kpi-label">Séances projetées</span>
+            <strong class="stats-kpi-value" id="kpi-screenings">-</strong>
+          </div>
+          <div class="stats-kpi-card">
+            <span class="stats-kpi-label">Comptes inscrits</span>
+            <strong class="stats-kpi-value" id="kpi-users">-</strong>
+          </div>
+          <div class="stats-kpi-card">
+            <span class="stats-kpi-label">Critiques actifs</span>
+            <strong class="stats-kpi-value" id="kpi-reviewers">-</strong>
+          </div>
+          <div class="stats-kpi-card hidden" id="kpi-revenue-card">
+            <span class="stats-kpi-label">Recette popcorn</span>
+            <strong class="stats-kpi-value" id="kpi-revenue">-</strong>
+          </div>
+        </div>
+
+        <!-- Classements -->
+        <div class="stats-leaderboards-grid">
+          <div class="stats-panel">
+            <h3 class="stats-panel-title">Plus de films notés</h3>
+            <p class="stats-panel-subtitle">Spectateurs ayant évalué le plus de séances</p>
+            <div class="stats-rank-list" id="leaderboard-reviewers">
+              <div class="loading-state">Chargement...</div>
+            </div>
+          </div>
+
+          <div class="stats-panel">
+            <h3 class="stats-panel-title">Meilleurs acheteurs de popcorn</h3>
+            <p class="stats-panel-subtitle">Classement par montant total commandé</p>
+            <div class="stats-rank-list" id="leaderboard-buyers">
+              <div class="loading-state">Chargement...</div>
+            </div>
+          </div>
+
+          <div class="stats-panel">
+            <h3 class="stats-panel-title">Meilleurs programmateurs</h3>
+            <p class="stats-panel-subtitle">Membres ayant proposé le plus de films</p>
+            <div class="stats-rank-list" id="leaderboard-suggesters">
+              <div class="loading-state">Chargement...</div>
+            </div>
+          </div>
         </div>
       </section>
 
@@ -366,7 +424,19 @@
         </form>
       </div>
     </div>
-  </div>
+    </div> <!-- /.website-ticket -->
+
+    <!-- Panneau Admin : Gestion des comptes (à droite sur ordinateur, en dessous sur mobile) -->
+    <aside class="admin-users-panel hidden" id="admin-users-panel" aria-label="Gestion des comptes">
+      <div class="admin-users-panel-header">
+        <h2>GESTION DES COMPTES</h2>
+        <p>Droits administrateur et suppression des membres.</p>
+      </div>
+      <div class="admin-users-table-wrapper" id="admin-users-list">
+        <div class="loading-state" style="padding: 1rem;">Chargement des comptes...</div>
+      </div>
+    </aside>
+  </div> <!-- /.page-layout -->
 
   <script src="app.js"></script>
 

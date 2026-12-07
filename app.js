@@ -136,19 +136,48 @@ const API_BASE_URL = (window.location.hostname === "localhost" || window.locatio
     suggestMovieForm: document.getElementById('suggest-movie-form'),
     suggestTitleInput: document.getElementById('suggest-title-input'),
     suggestAuthorInput: document.getElementById('suggest-author-input'),
+
+    // Statistics & Admin Users
+    kpiScreenings: document.getElementById('kpi-screenings'),
+    kpiUsers: document.getElementById('kpi-users'),
+    kpiReviewers: document.getElementById('kpi-reviewers'),
+    kpiRevenueCard: document.getElementById('kpi-revenue-card'),
+    kpiRevenue: document.getElementById('kpi-revenue'),
+    leaderboardReviewers: document.getElementById('leaderboard-reviewers'),
+    leaderboardBuyers: document.getElementById('leaderboard-buyers'),
+    leaderboardSuggesters: document.getElementById('leaderboard-suggesters'),
+    adminUsersPanel: document.getElementById('admin-users-panel'),
+    adminUsersList: document.getElementById('admin-users-list'),
   };
 
 
 // ----------------- Initialization -----------------
 
+  function resolveTabId(raw) {
+    if (!raw) return null;
+    const clean = raw.replace(/^#/, '');
+    if (clean === 'vote' || clean === 'vote-section') return 'vote-section';
+    if (clean === 'popcorn' || clean === 'popcorn-section') return 'popcorn-section';
+    if (clean === 'history' || clean === 'history-section') return 'history-section';
+    if (clean === 'stats' || clean === 'stats-section') return 'stats-section';
+    return null;
+  }
+
   async function init() {
     setupEventListeners();
+    const initialTab =
+      resolveTabId(window.location.hash) ||
+      resolveTabId(localStorage.getItem('cinema_active_tab')) ||
+      'vote-section';
+    switchTab(initialTab);
     await checkCurrentUser();
     updateUserDisplay();
     updateCartUI();
     loadMovies();
     loadProducts();
     loadHistory();
+    loadStats();
+    loadAdminUsers();
     // Le mini-jeu drag and drop est retiré
   }
 
@@ -164,11 +193,7 @@ const API_BASE_URL = (window.location.hostname === "localhost" || window.locatio
         if (!tabId) {
           const href = link.getAttribute('href');
           if (href && href.startsWith('#')) {
-            const raw = href.substring(1);
-            if (raw === 'vote') tabId = 'vote-section';
-            else if (raw === 'popcorn') tabId = 'popcorn-section';
-            else if (raw === 'history') tabId = 'history-section';
-            else tabId = raw;
+            tabId = resolveTabId(href) || href.substring(1);
           }
         }
 
@@ -176,10 +201,16 @@ const API_BASE_URL = (window.location.hostname === "localhost" || window.locatio
       });
     });
 
-    // Auth Button (Login / Profile)
+    // Auth Button (Login when logged out, Logout confirmation when logged in)
     if (elements.loginBtn) {
       elements.loginBtn.addEventListener('click', () => {
-        openAuthModal('login');
+        if (state.user && state.token) {
+          if (confirm(`Voulez-vous vous déconnecter du compte « ${state.username} » ?`)) {
+            handleLogout();
+          }
+        } else {
+          openAuthModal('login');
+        }
       });
     }
 
@@ -442,6 +473,8 @@ const API_BASE_URL = (window.location.hostname === "localhost" || window.locatio
       renderMovies();
       renderProducts();
       loadHistory();
+      loadStats();
+      loadAdminUsers();
     } catch (err) {
       console.error(err);
       showAuthError('Erreur de connexion au serveur.');
@@ -466,6 +499,8 @@ const API_BASE_URL = (window.location.hostname === "localhost" || window.locatio
     updateUserDisplay();
     renderMovies();
     renderProducts();
+    loadStats();
+    loadAdminUsers();
 
     if (showNotification) {
       showToast('Déconnexion réussie. À bientôt !', 'info');
@@ -474,9 +509,10 @@ const API_BASE_URL = (window.location.hostname === "localhost" || window.locatio
 
   function updateUserDisplay() {
     if (state.user) {
-      const adminBadge = state.isAdmin ? ' Admin' : '';
+      const adminBadge = state.isAdmin ? ' (Admin)' : '';
       const text = `${state.username}${adminBadge}`;
       if (elements.userDisplayName) elements.userDisplayName.textContent = text;
+      if (elements.loginBtn) elements.loginBtn.title = 'Cliquer pour se déconnecter';
       if (elements.logoutBtn) elements.logoutBtn.classList.remove('hidden');
       if (elements.checkoutNameInput) {
         elements.checkoutNameInput.value = state.username;
@@ -484,6 +520,7 @@ const API_BASE_URL = (window.location.hostname === "localhost" || window.locatio
       }
     } else {
       if (elements.userDisplayName) elements.userDisplayName.textContent = 'Se connecter';
+      if (elements.loginBtn) elements.loginBtn.title = 'Se connecter ou créer un compte';
       if (elements.logoutBtn) elements.logoutBtn.classList.add('hidden');
       if (elements.checkoutNameInput) {
         elements.checkoutNameInput.value = '';
@@ -694,9 +731,22 @@ const API_BASE_URL = (window.location.hostname === "localhost" || window.locatio
       }
     });
 
+    const normalizedTab = resolveTabId(tabId);
+    if (normalizedTab) {
+      localStorage.setItem('cinema_active_tab', normalizedTab);
+      const shortHash = normalizedTab.replace('-section', '');
+      if (window.location.hash !== `#${shortHash}`) {
+        history.replaceState(null, '', `#${shortHash}`);
+      }
+    }
+
     if (tabId.includes('vote') || tabId.includes('suggestion')) loadMovies();
     if (tabId.includes('popcorn') || tabId.includes('snack')) loadProducts();
     if (tabId.includes('history')) loadHistory();
+    if (tabId.includes('stats')) {
+      loadStats();
+      loadAdminUsers();
+    }
   }
 
   // ----------------- Movies & Suggestions -----------------
@@ -1381,15 +1431,15 @@ function renderHistory() {
         }
 
         const formattedAvg = Number.isInteger(avg) ? avg : avg.toFixed(1);
-        // 1. Génération conditionnelle de la date (rien si elle est absente ou vide)
-        const dateHtml = item.screening_date && item.screening_date.trim() !== ''
-          ? `<span class="history-date">${escapeHtml(item.screening_date)}</span>`
-          : '';
+        const displayDate = item.screening_date && item.screening_date.trim() !== ''
+          ? item.screening_date
+          : '?/?/?';
+        const dateHtml = `<span class="history-date">${escapeHtml(displayDate)}</span>`;
 
         // Vérification si la projection a lieu cette semaine
         const isThisWeek = isScreeningInCurrentWeek(item.screening_date);
 
-        const buttonHtml = `<button class="btn-suggest-primary btn-rate-movie" data-movie-id="${item.movie_id}" data-movie-title="${escapeHtml(item.title)}" style="font-size: 0.82rem; padding: 6px 14px;">
+        const buttonHtml = `<button class="btn-rate-movie" data-movie-id="${item.movie_id}" data-movie-title="${escapeHtml(item.title)}">
           Donner mon avis
         </button>`;
 
@@ -1536,6 +1586,241 @@ function renderHistory() {
       showToast(data.message || 'Merci pour votre avis !', 'success');
       closeReviewModal();
       loadHistory();
+    } catch (err) {
+      console.error(err);
+      showToast('Erreur réseau.', 'error');
+    }
+  }
+
+  // ----------------- Statistiques & Administration des Comptes -----------------
+
+  async function loadStats() {
+    if (!elements.leaderboardReviewers && !elements.leaderboardBuyers && !elements.leaderboardSuggesters) return;
+
+    try {
+      const res = await authFetch('/api/stats/leaderboard');
+      const data = await res.json();
+      if (!res.ok) return;
+      renderStats(data);
+    } catch (err) {
+      console.error('Erreur chargement statistiques', err);
+      const errHtml = '<div class="stats-empty">Impossible de charger les statistiques.</div>';
+      if (elements.leaderboardReviewers) elements.leaderboardReviewers.innerHTML = errHtml;
+      if (elements.leaderboardBuyers) elements.leaderboardBuyers.innerHTML = errHtml;
+      if (elements.leaderboardSuggesters) elements.leaderboardSuggesters.innerHTML = errHtml;
+    }
+  }
+
+  function renderRankList(container, items, metricFormatter, emptyMessage) {
+    if (!container) return;
+    if (!items || items.length === 0) {
+      container.innerHTML = `<div class="stats-empty">${escapeHtml(emptyMessage)}</div>`;
+      return;
+    }
+
+    container.innerHTML = items
+      .map((item, idx) => {
+        const rank = idx + 1;
+        const name = escapeHtml(item.display_name || item.name || 'Anonyme');
+        const metric = escapeHtml(metricFormatter(item));
+        return `
+          <div class="stats-rank-row ${rank === 1 ? 'is-top' : ''}">
+            <div class="stats-rank-left">
+              <span class="stats-rank-pos">#${rank}</span>
+              <span class="stats-rank-name">${name}</span>
+            </div>
+            <span class="stats-rank-metric">${metric}</span>
+          </div>
+        `;
+      })
+      .join('');
+  }
+
+  function renderStats(data) {
+    const general = data.general || {};
+    if (elements.kpiScreenings) elements.kpiScreenings.textContent = general.total_screenings ?? 0;
+    if (elements.kpiUsers) elements.kpiUsers.textContent = general.total_users ?? 0;
+    if (elements.kpiReviewers) elements.kpiReviewers.textContent = general.unique_reviewers ?? 0;
+
+    if (elements.kpiRevenueCard) {
+      if (state.isAdmin && general.total_revenue !== undefined) {
+        elements.kpiRevenueCard.classList.remove('hidden');
+        if (elements.kpiRevenue) elements.kpiRevenue.textContent = `€${Number(general.total_revenue || 0).toFixed(2)}`;
+      } else {
+        elements.kpiRevenueCard.classList.add('hidden');
+        if (elements.kpiRevenue) elements.kpiRevenue.textContent = '-';
+      }
+    }
+
+    renderRankList(
+      elements.leaderboardReviewers,
+      data.top_cinephiles || [],
+      (item) => {
+        const count = item.movies_reviewed || 0;
+        const label = count > 1 ? 'films' : 'film';
+        return `${count} ${label} (moy. ${item.avg_rating}/10)`;
+      },
+      'Aucune critique enregistrée pour le moment.'
+    );
+
+    renderRankList(
+      elements.leaderboardBuyers,
+      data.top_buyers || [],
+      (item) => {
+        const count = item.order_count || 0;
+        const cmdLabel = count > 1 ? 'commandes' : 'commande';
+        return `€${Number(item.total_spent || 0).toFixed(2)} (${count} ${cmdLabel})`;
+      },
+      'Aucune commande de popcorn enregistrée.'
+    );
+
+    renderRankList(
+      elements.leaderboardSuggesters,
+      data.top_suggesters || [],
+      (item) => {
+        const count = item.suggestions_count || 0;
+        return `${count} ${count > 1 ? 'films' : 'film'}`;
+      },
+      'Aucune suggestion attribuée pour le moment.'
+    );
+  }
+
+  async function loadAdminUsers() {
+    if (!elements.adminUsersPanel || !elements.adminUsersList) return;
+
+    if (!state.isAdmin || !state.token) {
+      elements.adminUsersPanel.classList.add('hidden');
+      return;
+    }
+
+    elements.adminUsersPanel.classList.remove('hidden');
+
+    try {
+      const res = await authFetch('/api/admin/users');
+      const data = await res.json();
+      if (!res.ok) {
+        elements.adminUsersList.innerHTML = `<div class="stats-empty" style="padding: 1rem;">${escapeHtml(data.error || 'Accès refusé.')}</div>`;
+        return;
+      }
+      renderAdminUsers(data.users || []);
+    } catch (err) {
+      console.error('Erreur chargement utilisateurs', err);
+      elements.adminUsersList.innerHTML = '<div class="stats-empty" style="padding: 1rem;">Impossible de charger la liste des comptes.</div>';
+    }
+  }
+
+  function renderAdminUsers(users) {
+    if (!elements.adminUsersList) return;
+    if (!users.length) {
+      elements.adminUsersList.innerHTML = '<div class="stats-empty" style="padding: 1rem;">Aucun compte enregistré.</div>';
+      return;
+    }
+
+    const currentUserId = state.user ? state.user.id : null;
+
+    elements.adminUsersList.innerHTML = `
+      <table class="admin-users-table">
+        <thead>
+          <tr>
+            <th>Pseudo</th>
+            <th>Rôle</th>
+            <th>Inscription</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${users
+            .map((u) => {
+              const isSelf = u.id === currentUserId;
+              const dateStr = u.created_at ? String(u.created_at).split(' ')[0] : '-';
+              const roleBadge = u.is_admin
+                ? '<span class="role-badge is-admin">Admin</span>'
+                : '<span class="role-badge is-member">Membre</span>';
+              const toggleLabel = u.is_admin ? 'Révoquer admin' : 'Nommer admin';
+
+              return `
+                <tr>
+                  <td><strong>${escapeHtml(u.username)}</strong>${isSelf ? ' <span style="color: var(--text-muted); font-size: 0.78rem;">(Vous)</span>' : ''}</td>
+                  <td>${roleBadge}</td>
+                  <td style="font-family: var(--font-typewriter); font-size: 0.8rem; color: var(--text-muted);">${escapeHtml(dateStr)}</td>
+                  <td>
+                    <div class="admin-user-actions">
+                      <button type="button"
+                              class="btn-user-action btn-toggle-admin"
+                              data-user-id="${u.id}"
+                              data-make-admin="${u.is_admin ? '0' : '1'}"
+                              ${isSelf ? 'disabled title="Impossible de modifier vos propres droits"' : ''}>
+                        ${toggleLabel}
+                      </button>
+                      <button type="button"
+                              class="btn-user-action btn-danger btn-delete-user"
+                              data-user-id="${u.id}"
+                              data-username="${escapeHtml(u.username)}"
+                              ${isSelf ? 'disabled title="Impossible de supprimer votre propre compte"' : ''}>
+                        Supprimer
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              `;
+            })
+            .join('')}
+        </tbody>
+      </table>
+    `;
+
+    elements.adminUsersList.querySelectorAll('.btn-toggle-admin').forEach((btn) => {
+      btn.addEventListener('click', async (e) => {
+        const userId = parseInt(e.currentTarget.dataset.userId, 10);
+        const makeAdmin = e.currentTarget.dataset.makeAdmin === '1';
+        await handleToggleUserAdmin(userId, makeAdmin);
+      });
+    });
+
+    elements.adminUsersList.querySelectorAll('.btn-delete-user').forEach((btn) => {
+      btn.addEventListener('click', async (e) => {
+        const userId = parseInt(e.currentTarget.dataset.userId, 10);
+        const username = e.currentTarget.dataset.username;
+        if (confirm(`Voulez-vous vraiment supprimer le compte « ${username} » ?`)) {
+          await handleDeleteUser(userId);
+        }
+      });
+    });
+  }
+
+  async function handleToggleUserAdmin(userId, makeAdmin) {
+    try {
+      const res = await authFetch(`/api/admin/users/${userId}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ is_admin: makeAdmin }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        showToast(data.error || 'Erreur lors de la mise à jour des droits.', 'error');
+        return;
+      }
+      showToast(data.message || 'Droits mis à jour.', 'success');
+      loadAdminUsers();
+    } catch (err) {
+      console.error(err);
+      showToast('Erreur réseau.', 'error');
+    }
+  }
+
+  async function handleDeleteUser(userId) {
+    try {
+      const res = await authFetch(`/api/admin/users/${userId}`, {
+        method: 'DELETE',
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        showToast(data.error || 'Erreur lors de la suppression.', 'error');
+        return;
+      }
+      showToast(data.message || 'Compte supprimé.', 'success');
+      loadStats();
+      loadAdminUsers();
     } catch (err) {
       console.error(err);
       showToast('Erreur réseau.', 'error');

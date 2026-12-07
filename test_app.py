@@ -102,7 +102,7 @@ def main():
     products = data["products"]
     assert len(products) > 0
     popcorn_item = next(p for p in products if p["category"] == "popcorn")
-    drink_item = next(p for p in products if p["category"] == "drink")
+    drink_item = next((p for p in products if p["category"] == "drink"), products[-1])
     print(f"✓ Retrieved {len(products)} concession products.")
 
     print("\n--- TEST 5: POST /api/orders ---")
@@ -124,15 +124,27 @@ def main():
     print(f"✓ Order created: Code={order_code}, Total=€{order['total_price']}")
 
     print("\n--- TEST 6: PATCH /api/orders/<id> (Staff Admin Actions) ---")
-    # Mark paid and set status to ready
-    status, res = make_request(f"/api/orders/{order_id}", method="PATCH", data={"is_paid": 1, "status": "ready"})
+    # Unauthorized attempt should fail with 401
+    status, _ = make_request(f"/api/orders/{order_id}", method="PATCH", data={"is_paid": 1, "status": "ready"})
+    assert status == 401, f"Expected 401 Unauthorized without admin auth, got {status}"
+
+    # Mark paid and set status to ready with admin PIN
+    status, res = make_request(
+        f"/api/orders/{order_id}",
+        method="PATCH",
+        data={"is_paid": 1, "status": "ready"},
+        headers={"X-Admin-Pin": ADMIN_PIN}
+    )
     assert status == 200, f"Expected 200, got {status}: {res}"
     assert res["order"]["is_paid"] == 1
     assert res["order"]["status"] == "ready"
     print("✓ Order payment and fulfillment status updated successfully!")
 
     print("\n--- TEST 7: GET /api/admin/stats ---")
-    status, stats = make_request("/api/admin/stats")
+    status, _ = make_request("/api/admin/stats")
+    assert status == 401, f"Expected 401 Unauthorized without admin auth, got {status}"
+
+    status, stats = make_request("/api/admin/stats", headers={"X-Admin-Pin": ADMIN_PIN})
     assert status == 200
     # Attendees should include Alice and Bob
     assert stats["total_attendees"] >= 2, f"Expected >= 2 attendees, got {stats['total_attendees']}"

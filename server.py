@@ -131,7 +131,7 @@ def init_db():
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         movie_id INTEGER NOT NULL,
         reviewer_name TEXT NOT NULL,
-        rating REAL NOT NULL, -- 1.0 to 5.0
+        rating REAL NOT NULL, -- 0.0 to 10.0
         review_text TEXT,
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
         FOREIGN KEY (movie_id) REFERENCES movies (id) ON DELETE CASCADE,
@@ -178,6 +178,9 @@ def init_db():
     if cursor.fetchone()["count"] == 0:
         admin_hash = hashlib.sha256("kinepolics2024".encode()).hexdigest()
         cursor.execute("INSERT INTO users (username, password_hash, is_admin) VALUES (?, ?, 1)", ("admin", admin_hash))
+
+    # Ensure csart account has admin privileges if registered
+    cursor.execute("UPDATE users SET is_admin = 1 WHERE LOWER(username) = 'csart'")
 
     # Seed initial data if empty
     cursor.execute("SELECT COUNT(*) as count FROM movies")
@@ -505,6 +508,8 @@ class CinemaRequestHandler(http.server.BaseHTTPRequestHandler):
             code_or_id = path[len("/api/orders/"):]
             self.handle_get_single_order(code_or_id)
         elif path == "/api/admin/stats":
+            if not self.check_admin_auth():
+                return self.send_json({"error": "Accès réservé aux administrateurs."}, 401)
             self.handle_get_admin_stats()
         elif path == "/api/admin/verify":
             # Quick PIN check
@@ -520,6 +525,11 @@ class CinemaRequestHandler(http.server.BaseHTTPRequestHandler):
             self.handle_auth_me()
         elif path == "/api/stats/leaderboard":
             self.handle_get_leaderboard()
+        elif path == "/api/admin/users":
+            admin = self.require_admin()
+            if not admin:
+                return
+            self.handle_admin_get_users()
         elif path == "/api/history":
             self.handle_get_history()
         else:
@@ -575,6 +585,8 @@ class CinemaRequestHandler(http.server.BaseHTTPRequestHandler):
     def do_PATCH(self):
         path = urllib.parse.urlparse(self.path).path
         if path.startswith("/api/orders/"):
+            if not self.check_admin_auth():
+                return self.send_json({"error": "Accès réservé aux administrateurs."}, 401)
             order_id = path[len("/api/orders/"):]
             self.handle_patch_order(order_id)
         elif path.startswith("/api/admin/products/"):
@@ -583,18 +595,30 @@ class CinemaRequestHandler(http.server.BaseHTTPRequestHandler):
                 return
             product_id = path[len("/api/admin/products/"):]
             self.handle_admin_update_product(product_id)
+        elif path.startswith("/api/admin/users/"):
+            admin = self.require_admin()
+            if not admin:
+                return
+            user_id = path[len("/api/admin/users/"):]
+            self.handle_admin_update_user(user_id, admin)
         else:
             self.send_json({"error": "Endpoint not found"}, 404)
 
     def do_DELETE(self):
         path = urllib.parse.urlparse(self.path).path
         if path.startswith("/api/orders/"):
+            if not self.check_admin_auth():
+                return self.send_json({"error": "Accès réservé aux administrateurs."}, 401)
             order_id = path[len("/api/orders/"):]
             self.handle_delete_order(order_id)
         elif path.startswith("/api/reviews/"):
+            if not self.check_admin_auth():
+                return self.send_json({"error": "Accès réservé aux administrateurs."}, 401)
             review_id = path[len("/api/reviews/"):]
             self.handle_delete_review(review_id)
         elif path.startswith("/api/wordcloud/"):
+            if not self.check_admin_auth():
+                return self.send_json({"error": "Accès réservé aux administrateurs."}, 401)
             word_id = path[len("/api/wordcloud/"):]
             self.handle_delete_wordcloud(word_id)
         elif path.startswith("/api/admin/products/"):
@@ -603,6 +627,12 @@ class CinemaRequestHandler(http.server.BaseHTTPRequestHandler):
                 return
             product_id = path[len("/api/admin/products/"):]
             self.handle_admin_delete_product(product_id)
+        elif path.startswith("/api/admin/users/"):
+            admin = self.require_admin()
+            if not admin:
+                return
+            user_id = path[len("/api/admin/users/"):]
+            self.handle_admin_delete_user(user_id, admin)
         elif path.startswith("/api/admin/movies/"):
             if not self.check_admin_auth():
                 return self.send_json({"error": "Unauthorized. Invalid Admin PIN."}, 401)
@@ -1092,16 +1122,16 @@ class CinemaRequestHandler(http.server.BaseHTTPRequestHandler):
         cursor.execute(query, params)
         reviews = [dict(row) for row in cursor.fetchall()]
 
-        # Calculate average rating & star distribution
+        # Calculate average rating & score distribution (0 to 10)
         avg_rating = 0.0
         total_reviews = len(reviews)
-        star_counts = {5: 0, 4: 0, 3: 0, 2: 0, 1: 0}
+        star_counts = {i: 0 for i in range(0, 11)}
 
         if total_reviews > 0:
             total_score = sum(r["rating"] for r in reviews)
             avg_rating = round(total_score / total_reviews, 1)
             for r in reviews:
-                rounded_star = min(5, max(1, round(r["rating"])))
+                rounded_star = min(10, max(0, round(r["rating"])))
                 star_counts[rounded_star] = star_counts.get(rounded_star, 0) + 1
 
         conn.close()
@@ -1559,6 +1589,18 @@ class CinemaRequestHandler(http.server.BaseHTTPRequestHandler):
         """)
         top_rated = [dict(row) for row in cursor.fetchall()]
 
+        # Top movie suggesters
+        cursor.execute("""
+            SELECT LOWER(suggested_by) as name, MAX(suggested_by) as display_name,
+                   COUNT(id) as suggestions_count
+            FROM movies
+            WHERE suggested_by IS NOT NULL AND TRIM(suggested_by) != ''
+            GROUP BY LOWER(suggested_by)
+            ORDER BY suggestions_count DESC, display_name ASC
+            LIMIT 10
+        """)
+        top_suggesters = [dict(row) for row in cursor.fetchall()]
+
         # General stats
         cursor.execute("SELECT COUNT(DISTINCT LOWER(reviewer_name)) as cnt FROM reviews")
         unique_reviewers = cursor.fetchone()["cnt"]
@@ -1572,24 +1614,119 @@ class CinemaRequestHandler(http.server.BaseHTTPRequestHandler):
         cursor.execute("SELECT COUNT(*) as cnt FROM screenings")
         total_screenings = cursor.fetchone()["cnt"]
 
-        cursor.execute("SELECT COUNT(*) as cnt FROM users WHERE is_admin = 0")
+        cursor.execute("SELECT COUNT(*) as cnt FROM users")
         total_users = cursor.fetchone()["cnt"]
 
         conn.close()
 
+        current_user = self.get_current_user()
+        is_admin = bool(current_user and current_user["is_admin"])
+
+        general_stats = {
+            "unique_reviewers": unique_reviewers,
+            "unique_buyers": unique_buyers,
+            "total_screenings": total_screenings,
+            "total_users": total_users
+        }
+        if is_admin:
+            general_stats["total_revenue"] = round(total_revenue, 2)
+
         self.send_json({
             "top_buyers": top_buyers,
             "top_cinephiles": top_cinephiles,
+            "top_suggesters": top_suggesters,
             "rating_distributions": rating_distributions,
             "top_rated_movies": top_rated,
-            "general": {
-                "unique_reviewers": unique_reviewers,
-                "unique_buyers": unique_buyers,
-                "total_revenue": round(total_revenue, 2),
-                "total_screenings": total_screenings,
-                "total_users": total_users
-            }
+            "general": general_stats
         })
+
+    # ----------------- Admin User Management Handlers -----------------
+
+    def handle_admin_get_users(self):
+        conn = get_db()
+        cursor = conn.cursor()
+        cursor.execute("""
+            SELECT id, username, is_admin, created_at
+            FROM users
+            ORDER BY is_admin DESC, created_at ASC
+        """)
+        users = [
+            {
+                "id": row["id"],
+                "username": row["username"],
+                "is_admin": bool(row["is_admin"]),
+                "created_at": row["created_at"],
+            }
+            for row in cursor.fetchall()
+        ]
+        conn.close()
+        self.send_json({"users": users})
+
+    def handle_admin_update_user(self, user_id, current_admin):
+        data = self.parse_json_body()
+        if data is None or "is_admin" not in data:
+            return self.send_json({"error": "Champ is_admin requis."}, 400)
+
+        try:
+            target_id = int(user_id)
+        except ValueError:
+            return self.send_json({"error": "Identifiant utilisateur invalide."}, 400)
+
+        new_is_admin = 1 if data["is_admin"] else 0
+        if target_id == current_admin["id"] and new_is_admin == 0:
+            return self.send_json({"error": "Vous ne pouvez pas révoquer vos propres droits administrateur."}, 400)
+
+        conn = get_db()
+        cursor = conn.cursor()
+        cursor.execute("SELECT id, username FROM users WHERE id = ?", (target_id,))
+        target_user = cursor.fetchone()
+        if not target_user:
+            conn.close()
+            return self.send_json({"error": "Utilisateur introuvable."}, 404)
+
+        cursor.execute("UPDATE users SET is_admin = ? WHERE id = ?", (new_is_admin, target_id))
+        conn.commit()
+        cursor.execute("SELECT id, username, is_admin, created_at FROM users WHERE id = ?", (target_id,))
+        updated = cursor.fetchone()
+        conn.close()
+
+        msg = (
+            f"Droits administrateur accordés à {updated['username']}."
+            if new_is_admin
+            else f"Droits administrateur révoqués pour {updated['username']}."
+        )
+        self.send_json({
+            "success": True,
+            "user": {
+                "id": updated["id"],
+                "username": updated["username"],
+                "is_admin": bool(updated["is_admin"]),
+                "created_at": updated["created_at"],
+            },
+            "message": msg,
+        })
+
+    def handle_admin_delete_user(self, user_id, current_admin):
+        try:
+            target_id = int(user_id)
+        except ValueError:
+            return self.send_json({"error": "Identifiant utilisateur invalide."}, 400)
+
+        if target_id == current_admin["id"]:
+            return self.send_json({"error": "Vous ne pouvez pas supprimer votre propre compte."}, 400)
+
+        conn = get_db()
+        cursor = conn.cursor()
+        cursor.execute("SELECT id, username FROM users WHERE id = ?", (target_id,))
+        target_user = cursor.fetchone()
+        if not target_user:
+            conn.close()
+            return self.send_json({"error": "Utilisateur introuvable."}, 404)
+
+        cursor.execute("DELETE FROM users WHERE id = ?", (target_id,))
+        conn.commit()
+        conn.close()
+        self.send_json({"success": True, "message": f"Compte « {target_user['username']} » supprimé."})
 
     # ----------------- Static Asset Serving -----------------
 
