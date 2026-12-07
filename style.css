@@ -2099,3 +2099,103 @@ body.menu-active .banner-wrapper {
   opacity: 0.45;
   cursor: not-allowed;
 }
+
+/* ==========================================================
+   style unifié pour les modales Suggestion, Review et Product
+   ========================================================== */
+.modal-suggest-card,
+.modal-review-card,
+.modal-product-card {
+  background-color: var(--bg-card);
+  color: var(--text-main);
+  border: 2px solid var(--border-main);
+  border-radius: var(--radius-lg);
+  max-width: 480px;
+  width: 100%;
+  padding: 2rem;
+  text-align: center;
+}
+
+.modal-suggest-card .modal-icon,
+.modal-review-card .modal-icon,
+.modal-product-card .modal-icon {
+  font-size: 2rem;
+  line-height: 1;
+  min-height: 56px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 0.75rem;
+}
+
+.modal-suggest-card form,
+.modal-review-card form,
+.modal-product-card form {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  text-align: left;
+}
+
+.modal-suggest-card label,
+.modal-review-card label,
+.modal-product-card label {
+  display: block;
+  font-size: 0.85rem;
+  color: var(--text-muted);
+  margin-bottom: 4px;
+}
+
+.modal-suggest-card input:not([type="checkbox"]):not([type="radio"]),
+.modal-suggest-card textarea,
+.modal-suggest-card select,
+.modal-review-card input:not([type="checkbox"]):not([type="radio"]),
+.modal-review-card textarea,
+.modal-review-card select,
+.modal-product-card input:not([type="checkbox"]):not([type="radio"]),
+.modal-product-card textarea,
+.modal-product-card select {
+  width: 100%;
+  background-color: var(--bg-card-alt) !important;
+  color: var(--text-main) !important;
+  border: 1px solid var(--border-subtle) !important;
+  border-radius: var(--radius-sm);
+  padding: 10px 12px;
+  font-family: var(--font-body);
+  font-size: 0.9rem;
+}
+
+.modal-suggest-card input:focus,
+.modal-suggest-card textarea:focus,
+.modal-suggest-card select:focus,
+.modal-review-card input:focus,
+.modal-review-card textarea:focus,
+.modal-review-card select:focus,
+.modal-product-card input:focus,
+.modal-product-card textarea:focus,
+.modal-product-card select:focus {
+  outline: none;
+  border-color: var(--border-main) !important;
+}
+
+/* Unify primary action button across these modals */
+#submit-suggest-btn,
+#submit-review-btn,
+#submit-product-btn {
+  background-color: var(--btn-bg) !important;
+  color: var(--text-light) !important;
+  border: 1px solid var(--btn-border) !important;
+  border-radius: var(--radius-full);
+  font-family: var(--font-vintage);
+  font-size: 0.9rem;
+  font-weight: 700;
+  padding: 8px 18px;
+}
+
+#submit-suggest-btn:hover:not(:disabled),
+#submit-review-btn:hover:not(:disabled),
+#submit-product-btn:hover:not(:disabled) {
+  background-color: var(--btn-hover) !important;
+  color: #ffffff !important;
+  border-color: var(--btn-hover) !important;
+}

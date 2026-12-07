@@ -99,10 +99,11 @@ const API_BASE_URL = (window.location.hostname === "localhost" || window.locatio
     adminProductId: document.getElementById('admin-product-id'),
     adminProductName: document.getElementById('admin-product-name'),
     adminProductPrice: document.getElementById('admin-product-price'),
-    adminProductCategory: document.getElementById('admin-product-category'),
     adminProductFlavor: document.getElementById('admin-product-flavor'),
+    adminNewFlavorInput: document.getElementById('admin-new-flavor-input'),
+    adminAddFlavorBtn: document.getElementById('admin-add-flavor-btn'),
+    adminFlavorChips: document.getElementById('admin-flavor-chips'),
     adminProductSize: document.getElementById('admin-product-size'),
-    adminProductEmoji: document.getElementById('admin-product-emoji'),
     adminProductModalTitle: document.getElementById('admin-product-modal-title'),
 
     // Success Modal
@@ -150,8 +151,7 @@ const API_BASE_URL = (window.location.hostname === "localhost" || window.locatio
     adminUsersList: document.getElementById('admin-users-list'),
   };
 
-
-// ----------------- Initialization -----------------
+  // ----------------- Initialization -----------------
 
   function resolveTabId(raw) {
     if (!raw) return null;
@@ -178,7 +178,6 @@ const API_BASE_URL = (window.location.hostname === "localhost" || window.locatio
     loadHistory();
     loadStats();
     loadAdminUsers();
-    // Le mini-jeu drag and drop est retiré
   }
 
   // ----------------- Event Listeners -----------------
@@ -341,6 +340,10 @@ const API_BASE_URL = (window.location.hostname === "localhost" || window.locatio
     if (elements.adminProductForm) {
       elements.adminProductForm.addEventListener('submit', handleAdminProductSubmit);
     }
+    if (elements.adminProductFlavor) {
+      elements.adminProductFlavor.addEventListener('input', renderFlavorChips);
+    }
+    bindAddFlavorControl();
 
     // Review Modal Controls
     if (elements.closeReviewModalBtn) {
@@ -355,7 +358,6 @@ const API_BASE_URL = (window.location.hostname === "localhost" || window.locatio
       elements.reviewForm.addEventListener('submit', handleReviewSubmit);
     }
 
-    // Star Picker in Review Modal
     // Star Picker de 0 à 10 (par pas de 0.5 : ex. 7.5)
     if (elements.starPicker) {
       let starsHtml = '';
@@ -379,7 +381,6 @@ const API_BASE_URL = (window.location.hostname === "localhost" || window.locatio
         });
       });
     }
-
   }
 
   // ----------------- Authentication Logic -----------------
@@ -395,7 +396,6 @@ const API_BASE_URL = (window.location.hostname === "localhost" || window.locatio
         localStorage.setItem('cinema_user', JSON.stringify(data.user));
         localStorage.setItem('cinema_username', data.user.username);
       } else if (res.status === 401) {
-        // Token expired / invalid
         handleLogout(false);
       }
     } catch (err) {
@@ -469,7 +469,6 @@ const API_BASE_URL = (window.location.hostname === "localhost" || window.locatio
       updateUserDisplay();
       showToast(data.message || `Bienvenue ${state.username} !`, 'success');
 
-      // Refresh views to toggle admin buttons if needed
       renderMovies();
       renderProducts();
       loadHistory();
@@ -680,11 +679,7 @@ const API_BASE_URL = (window.location.hostname === "localhost" || window.locatio
     const toast = document.createElement('div');
     toast.className = `toast ${type}`;
 
-    let icon = 'ℹ️';
-    if (type === 'success') icon = '✅';
-    if (type === 'error') icon = '⚠️';
-
-    toast.innerHTML = `<span>${icon}</span> <span>${escapeHtml(message)}</span>`;
+    toast.innerHTML = `<span>${escapeHtml(message)}</span>`;
     elements.toastContainer.appendChild(toast);
 
     setTimeout(() => {
@@ -776,9 +771,8 @@ const API_BASE_URL = (window.location.hostname === "localhost" || window.locatio
     if (filteredMovies.length === 0) {
       elements.moviesGrid.innerHTML = `
         <div class="empty-state">
-          <div class="empty-icon">🎬</div>
           <h3>Aucune suggestion dans ce genre</h3>
-          <p>Soyez le premier à proposer un film pour cette catégorie !</p>
+          <p>Soyez le premier à proposer un film pour cette catégorie.</p>
         </div>`;
       return;
     }
@@ -831,7 +825,6 @@ const API_BASE_URL = (window.location.hostname === "localhost" || window.locatio
       })
       .join('');
 
-    // Wire Admin Actions on Movie Cards
     if (state.isAdmin) {
       elements.moviesGrid.querySelectorAll('.btn-admin-delete').forEach((btn) => {
         btn.addEventListener('click', async (e) => {
@@ -912,12 +905,18 @@ const API_BASE_URL = (window.location.hostname === "localhost" || window.locatio
     }
   }
 
-  const popcornIconSvg = `🍿`;
+  function getProductFlavor(prod) {
+    if (prod.flavor && prod.flavor.trim()) return prod.flavor.trim();
+    const lower = (prod.name || '').toLowerCase();
+    if (lower.includes('sucré') || lower.includes('sucre')) return 'Sucré';
+    if (lower.includes('salé') || lower.includes('sale')) return 'Salé';
+    if (lower.includes('caramel')) return 'Caramel';
+    return '';
+  }
 
   function renderProducts() {
     if (!elements.snacksGrid) return;
 
-    // Toggle admin add button visibility
     if (elements.adminAddProductBtn) {
       if (state.isAdmin) {
         elements.adminAddProductBtn.classList.remove('hidden');
@@ -927,89 +926,97 @@ const API_BASE_URL = (window.location.hostname === "localhost" || window.locatio
     }
 
     const popcornSizes = ['Petit', 'Moyen', 'Grand'];
+    const usedIds = new Set();
 
-    const groupedPopcorns = popcornSizes
+    const sizeCards = popcornSizes
       .map((size) => {
-        const itemsForSize = state.products.filter((p) => p.size === size || p.name.includes(size));
-        const prodSucre = itemsForSize.find((p) => p.flavor === 'Sucré' || p.name.toLowerCase().includes('sucré'));
-        const prodSale = itemsForSize.find((p) => p.flavor === 'Salé' || p.name.toLowerCase().includes('salé'));
+        const itemsForSize = state.products.filter(
+          (p) => p.size === size || (p.name && p.name.toLowerCase().includes(size.toLowerCase()))
+        );
+        if (itemsForSize.length === 0) return null;
 
-        return {
-          size: size,
-          price: itemsForSize[0] ? itemsForSize[0].price : 0,
-          emoji: itemsForSize[0] ? itemsForSize[0].emoji : popcornIconSvg,
-          sucre: prodSucre,
-          sale: prodSale,
-        };
+        itemsForSize.forEach((p) => usedIds.add(p.id));
+        const price = Number(itemsForSize[0].price || 0);
+        const primaryId = itemsForSize[0].id;
+
+        const flavorsMap = new Map();
+        itemsForSize.forEach((p) => {
+          const flavor = getProductFlavor(p);
+          if (flavor && !flavorsMap.has(flavor.toLowerCase())) {
+            flavorsMap.set(flavor.toLowerCase(), { label: flavor, product: p });
+          }
+        });
+
+        const flavorButtonsHtml =
+          flavorsMap.size > 0
+            ? Array.from(flavorsMap.values())
+                .map(
+                  ({ label, product }) =>
+                    `<button type="button" class="btn btn-secondary btn-add-snack" data-add-id="${product.id}" style="flex: 1;">+ ${escapeHtml(label)}</button>`
+                )
+                .join('')
+            : `<button type="button" class="btn btn-secondary btn-add-snack" data-add-id="${primaryId}" style="width: 100%;">+ Ajouter au panier</button>`;
+
+        const adminActionsHtml = state.isAdmin
+          ? `
+            <div class="admin-snack-actions" style="display: flex; gap: 8px; margin-top: 10px; padding-top: 8px; border-top: 1px dashed var(--border-subtle);">
+              <button type="button" class="btn-utility btn-edit-product" data-product-id="${primaryId}" style="flex: 1; font-size: 0.78rem; justify-content: center;">Modifier</button>
+              <button type="button" class="btn-utility btn-delete-product" data-product-ids="${itemsForSize.map((p) => p.id).join(',')}" style="flex: 1; font-size: 0.78rem; justify-content: center; color: #7c2626; border-color: #78272f;">Supprimer</button>
+            </div>
+          `
+          : '';
+
+        return `
+          <div class="snack-card" data-size="${escapeHtml(size)}">
+            <div class="snack-header">
+              <span class="snack-price-tag">€${price.toFixed(2)}</span>
+            </div>
+            <h3 class="snack-name">${escapeHtml(size)}</h3>
+            <div class="snack-flavor-actions" style="display: flex; gap: 8px; flex-wrap: wrap; margin-top: 1rem;">
+              ${flavorButtonsHtml}
+            </div>
+            ${adminActionsHtml}
+          </div>
+        `;
       })
-      .filter((g) => g.sucre || g.sale);
+      .filter(Boolean);
 
-    const otherProducts = state.products.filter(
-      (p) => p.category !== 'popcorn' && !popcornSizes.some((s) => p.name.includes(s))
-    );
+    const remainingProducts = state.products.filter((p) => !usedIds.has(p.id));
 
-    let html = '';
+    const otherCards = remainingProducts.map((prod) => {
+      const price = Number(prod.price || 0);
+      const flavor = getProductFlavor(prod);
+      const buttonLabel = flavor ? `+ ${escapeHtml(flavor)}` : '+ Ajouter au panier';
 
-    html += groupedPopcorns
-      .map(
-        (group) => `
-      <div class="snack-card">
-        <div class="snack-header">
-          <span class="snack-price-tag">€${group.price.toFixed(2)}</span>
-        </div>
-
-        <h3 class="snack-name">${escapeHtml(group.size)}</h3>
-
-        <div class="snack-flavor-actions" style="display: flex; gap: 8px; margin-top: 1rem;">
-          ${group.sucre ? `<button class="btn btn-secondary btn-add-snack" data-add-id="${group.sucre.id}" style="flex: 1;">+ Sucré</button>` : ''}
-          ${group.sale ? `<button class="btn btn-secondary btn-add-snack" data-add-id="${group.sale.id}" style="flex: 1;">+ Salé</button>` : ''}
-        </div>
-
-        ${
-          state.isAdmin
-            ? `
-          <div class="admin-snack-actions" style="display: flex; gap: 6px; margin-top: 10px; padding-top: 8px; border-top: 1px dashed rgba(255,255,255,0.1);">
-            ${group.sucre ? `<button class="btn-utility btn-edit-product" data-product-id="${group.sucre.id}" style="flex: 1; font-size: 0.75rem; justify-content: center;">✏️ Sucré</button>` : ''}
-            ${group.sale ? `<button class="btn-utility btn-edit-product" data-product-id="${group.sale.id}" style="flex: 1; font-size: 0.75rem; justify-content: center;">✏️ Salé</button>` : ''}
+      const adminActionsHtml = state.isAdmin
+        ? `
+          <div class="admin-snack-actions" style="display: flex; gap: 8px; margin-top: 10px; padding-top: 8px; border-top: 1px dashed var(--border-subtle);">
+            <button type="button" class="btn-utility btn-edit-product" data-product-id="${prod.id}" style="flex: 1; font-size: 0.78rem; justify-content: center;">Modifier</button>
+            <button type="button" class="btn-utility btn-delete-product" data-product-ids="${prod.id}" style="flex: 1; font-size: 0.78rem; justify-content: center; color: #7c2626; border-color: #78272f;">Supprimer</button>
           </div>
         `
-            : ''
-        }
-      </div>
-    `
-      )
-      .join('');
+        : '';
 
-    html += otherProducts
-      .map(
-        (prod) => `
-      <div class="snack-card" data-product-id="${prod.id}">
-        <div class="snack-header">
-          <span class="snack-price-tag">€${prod.price.toFixed(2)}</span>
-        </div>
-        <h3 class="snack-name">${escapeHtml(prod.name)}</h3>
-        <button class="btn btn-secondary btn-add-snack" data-add-id="${prod.id}" style="width: 100%; margin-top: 1rem;">
-          + Ajouter au panier
-        </button>
-
-        ${
-          state.isAdmin
-            ? `
-          <div class="admin-snack-actions" style="display: flex; gap: 6px; margin-top: 10px; padding-top: 8px; border-top: 1px dashed rgba(255,255,255,0.1);">
-            <button class="btn-utility btn-edit-product" data-product-id="${prod.id}" style="flex: 2; font-size: 0.75rem; justify-content: center;">✏️ Modifier</button>
-            <button class="btn-utility btn-delete-product" data-product-id="${prod.id}" style="flex: 1; font-size: 0.75rem; justify-content: center; color: #ff6b6b; border-color: #dc3545;">🗑️</button>
+      return `
+        <div class="snack-card" data-product-id="${prod.id}">
+          <div class="snack-header">
+            <span class="snack-price-tag">€${price.toFixed(2)}</span>
           </div>
-        `
-            : ''
-        }
-      </div>
-    `
-      )
-      .join('');
+          <h3 class="snack-name">${escapeHtml(prod.name)}</h3>
+          <div class="snack-flavor-actions" style="display: flex; gap: 8px; margin-top: 1rem;">
+            <button type="button" class="btn btn-secondary btn-add-snack" data-add-id="${prod.id}" style="width: 100%;">${buttonLabel}</button>
+          </div>
+          ${adminActionsHtml}
+        </div>
+      `;
+    });
 
-    elements.snacksGrid.innerHTML = html;
+    const combined = [...sizeCards, ...otherCards];
+    elements.snacksGrid.innerHTML =
+      combined.length > 0
+        ? combined.join('')
+        : `<div class="empty-state">Aucun produit disponible pour le moment.</div>`;
 
-    // Add to cart listeners
     elements.snacksGrid.querySelectorAll('.btn-add-snack').forEach((btn) => {
       btn.addEventListener('click', (e) => {
         const prodId = parseInt(e.currentTarget.dataset.addId, 10);
@@ -1017,7 +1024,6 @@ const API_BASE_URL = (window.location.hostname === "localhost" || window.locatio
       });
     });
 
-    // Admin listeners
     if (state.isAdmin) {
       elements.snacksGrid.querySelectorAll('.btn-edit-product').forEach((btn) => {
         btn.addEventListener('click', (e) => {
@@ -1028,19 +1034,76 @@ const API_BASE_URL = (window.location.hostname === "localhost" || window.locatio
 
       elements.snacksGrid.querySelectorAll('.btn-delete-product').forEach((btn) => {
         btn.addEventListener('click', async (e) => {
-          const prodId = parseInt(e.currentTarget.dataset.productId, 10);
-          if (confirm('Voulez-vous vraiment supprimer ce produit du catalogue ?')) {
-            await handleAdminDeleteProduct(prodId);
+          const ids = (e.currentTarget.dataset.productIds || '')
+            .split(',')
+            .map((v) => parseInt(v, 10))
+            .filter((n) => !isNaN(n));
+          if (ids.length && confirm('Voulez-vous vraiment supprimer ce produit du catalogue ?')) {
+            for (const id of ids) {
+              await handleAdminDeleteProduct(id);
+            }
           }
         });
       });
     }
   }
 
+  function renderFlavorChips() {
+    if (!elements.adminFlavorChips) return;
+    const existingFlavors = new Set(['Sucré', 'Salé', 'Caramel']);
+    state.products.forEach((p) => {
+      const f = getProductFlavor(p);
+      if (f) existingFlavors.add(f);
+    });
+
+    const currentVal = elements.adminProductFlavor ? elements.adminProductFlavor.value.trim() : '';
+
+    elements.adminFlavorChips.innerHTML = Array.from(existingFlavors)
+      .map((flavor) => {
+        const active = currentVal.toLowerCase() === flavor.toLowerCase();
+        return `<button type="button" class="btn-utility flavor-chip-btn" data-flavor="${escapeHtml(flavor)}" style="font-size: 0.75rem; padding: 4px 10px; ${active ? 'background: var(--btn-bg); color: var(--text-light);' : ''}">${escapeHtml(flavor)}</button>`;
+      })
+      .join('');
+
+    elements.adminFlavorChips.querySelectorAll('.flavor-chip-btn').forEach((chip) => {
+      chip.addEventListener('click', () => {
+        if (elements.adminProductFlavor) {
+          elements.adminProductFlavor.value = chip.dataset.flavor;
+        }
+        renderFlavorChips();
+      });
+    });
+  }
+
+  function bindAddFlavorControl() {
+    if (!elements.adminAddFlavorBtn || !elements.adminNewFlavorInput) return;
+    const addFlavor = () => {
+      const raw = elements.adminNewFlavorInput.value.trim();
+      if (!raw) return;
+      const formatted = raw.charAt(0).toUpperCase() + raw.slice(1);
+      if (elements.adminProductFlavor) {
+        elements.adminProductFlavor.value = formatted;
+      }
+      elements.adminNewFlavorInput.value = '';
+      renderFlavorChips();
+    };
+
+    elements.adminAddFlavorBtn.addEventListener('click', addFlavor);
+    elements.adminNewFlavorInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        addFlavor();
+      }
+    });
+  }
+
   function openAddProductModal() {
     if (elements.adminProductForm) elements.adminProductForm.reset();
     if (elements.adminProductId) elements.adminProductId.value = '';
+    if (elements.adminProductFlavor) elements.adminProductFlavor.value = '';
+    if (elements.adminNewFlavorInput) elements.adminNewFlavorInput.value = '';
     if (elements.adminProductModalTitle) elements.adminProductModalTitle.textContent = 'Nouveau Produit';
+    renderFlavorChips();
     if (elements.adminProductModal) elements.adminProductModal.classList.remove('hidden');
   }
 
@@ -1049,17 +1112,17 @@ const API_BASE_URL = (window.location.hostname === "localhost" || window.locatio
     if (!prod) return;
 
     if (elements.adminProductId) elements.adminProductId.value = prod.id;
-    if (elements.adminProductName) elements.adminProductName.value = prod.name;
-    if (elements.adminProductPrice) elements.adminProductPrice.value = prod.price;
-    if (elements.adminProductCategory) elements.adminProductCategory.value = prod.category || 'popcorn';
-    if (elements.adminProductFlavor) elements.adminProductFlavor.value = prod.flavor || '';
+    if (elements.adminProductName) elements.adminProductName.value = prod.name || '';
+    if (elements.adminProductPrice) elements.adminProductPrice.value = prod.price ?? 0;
+    if (elements.adminProductFlavor) elements.adminProductFlavor.value = getProductFlavor(prod);
+    if (elements.adminNewFlavorInput) elements.adminNewFlavorInput.value = '';
     if (elements.adminProductSize) elements.adminProductSize.value = prod.size || '';
-    if (elements.adminProductEmoji) elements.adminProductEmoji.value = prod.emoji || '🍿';
 
     if (elements.adminProductModalTitle) {
       elements.adminProductModalTitle.textContent = `Modifier « ${prod.name} »`;
     }
 
+    renderFlavorChips();
     if (elements.adminProductModal) elements.adminProductModal.classList.remove('hidden');
   }
 
@@ -1073,35 +1136,27 @@ const API_BASE_URL = (window.location.hostname === "localhost" || window.locatio
     const id = elements.adminProductId ? elements.adminProductId.value : '';
     const name = elements.adminProductName ? elements.adminProductName.value.trim() : '';
     const price = elements.adminProductPrice ? parseFloat(elements.adminProductPrice.value) : 0;
-    const category = elements.adminProductCategory ? elements.adminProductCategory.value : 'popcorn';
-    const flavor = elements.adminProductFlavor ? elements.adminProductFlavor.value.trim() : '';
+    const pendingNewFlavor = elements.adminNewFlavorInput ? elements.adminNewFlavorInput.value.trim() : '';
+    const flavorInputVal = elements.adminProductFlavor ? elements.adminProductFlavor.value.trim() : '';
+    const flavor = pendingNewFlavor || flavorInputVal;
     const size = elements.adminProductSize ? elements.adminProductSize.value.trim() : '';
-    const emoji = elements.adminProductEmoji ? elements.adminProductEmoji.value.trim() : '🍿';
 
     if (!name || isNaN(price)) {
       showToast('Veuillez renseigner un nom et un prix valide.', 'error');
       return;
     }
 
-    const payload = { name, price, category, flavor, size, emoji };
+    const payload = { name, price, flavor, size };
 
     try {
-      let res;
-      if (id) {
-        // Update product
-        res = await authFetch(`/api/admin/products/${id}`, {
-          method: 'PATCH',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(payload),
-        });
-      } else {
-        // Create product
-        res = await authFetch('/api/admin/products', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(payload),
-        });
-      }
+      const endpoint = id ? `/api/admin/products/${id}` : '/api/admin/products';
+      const method = id ? 'PATCH' : 'POST';
+
+      const res = await authFetch(endpoint, {
+        method,
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
 
       const data = await res.json();
       if (!res.ok) {
@@ -1109,7 +1164,7 @@ const API_BASE_URL = (window.location.hostname === "localhost" || window.locatio
         return;
       }
 
-      showToast(data.message || 'Produit enregistré avec succès !', 'success');
+      showToast(data.message || 'Produit enregistré avec succès.', 'success');
       closeProductModal();
       loadProducts();
     } catch (err) {
@@ -1128,7 +1183,7 @@ const API_BASE_URL = (window.location.hostname === "localhost" || window.locatio
         showToast(data.error || 'Erreur lors de la suppression.', 'error');
         return;
       }
-      showToast(data.message || 'Produit supprimé !', 'success');
+      showToast(data.message || 'Produit supprimé.', 'success');
       loadProducts();
     } catch (err) {
       console.error(err);
@@ -1150,7 +1205,6 @@ const API_BASE_URL = (window.location.hostname === "localhost" || window.locatio
         product_id: product.id,
         name: product.name,
         price: product.price,
-        emoji: product.emoji || popcornIconSvg,
         quantity: 1,
       });
     }
@@ -1184,7 +1238,6 @@ const API_BASE_URL = (window.location.hostname === "localhost" || window.locatio
     if (elements.headerCartCount) elements.headerCartCount.textContent = totalCount;
     if (elements.cartTotalDisplay) elements.cartTotalDisplay.textContent = `€${totalPrice.toFixed(2)}`;
 
-    // Show/hide the floating cart button
     if (elements.openCartBtn) {
       if (totalCount > 0) {
         elements.openCartBtn.classList.remove('hidden');
@@ -1200,7 +1253,6 @@ const API_BASE_URL = (window.location.hostname === "localhost" || window.locatio
     if (state.cart.length === 0) {
       elements.cartItemsList.innerHTML = `
         <div class="empty-cart-message">
-          <span>🍿</span>
           <p>Votre panier de popcorn est vide.</p>
         </div>
       `;
@@ -1210,20 +1262,19 @@ const API_BASE_URL = (window.location.hostname === "localhost" || window.locatio
           (it) => `
         <div class="cart-item-row">
           <div class="cart-item-info">
-          <div class="cart-item-title" style="font-weight: 600;">${escapeHtml(it.name)}</div>
+            <div class="cart-item-title" style="font-weight: 600;">${escapeHtml(it.name)}</div>
           </div>
           <div class="cart-qty-controls">
             <button class="qty-btn btn-qty-minus" data-qty-id="${it.product_id}" data-delta="-1">−</button>
             <span class="cart-item-qty">${it.quantity}</span>
             <button class="qty-btn btn-qty-plus" data-qty-id="${it.product_id}" data-delta="1">+</button>
-            <button class="btn-remove-item" data-remove-id="${it.product_id}" title="Supprimer">🗑</button>
+            <button class="btn-remove-item" data-remove-id="${it.product_id}" title="Supprimer">Supprimer</button>
           </div>
         </div>
       `
         )
         .join('');
 
-      // Écouteurs pour ajuster la quantité (- et +)
       elements.cartItemsList.querySelectorAll('.qty-btn').forEach((btn) => {
         btn.addEventListener('click', (e) => {
           const id = parseInt(e.currentTarget.dataset.qtyId, 10);
@@ -1232,7 +1283,6 @@ const API_BASE_URL = (window.location.hostname === "localhost" || window.locatio
         });
       });
 
-      // Écouteur pour la suppression complète
       elements.cartItemsList.querySelectorAll('.btn-remove-item').forEach((btn) => {
         btn.addEventListener('click', (e) => {
           const id = parseInt(e.currentTarget.dataset.removeId, 10);
@@ -1263,7 +1313,6 @@ const API_BASE_URL = (window.location.hostname === "localhost" || window.locatio
   }
 
   async function handlePlaceOrder() {
-    // 1. Vérification de la connexion de l'utilisateur
     if (!state.user || !state.token) {
       showToast('Vous devez être connecté pour passer une commande !', 'info');
       openAuthModal('login');
@@ -1275,7 +1324,6 @@ const API_BASE_URL = (window.location.hostname === "localhost" || window.locatio
       return;
     }
 
-    // 2. Récupération du mode de paiement sélectionné
     const paymentRadio = document.querySelector('input[name="payment-method"]:checked');
     const paymentMethod = paymentRadio ? paymentRadio.value : 'carte';
 
@@ -1345,44 +1393,41 @@ const API_BASE_URL = (window.location.hostname === "localhost" || window.locatio
     }
   }
 
-// Helper : Vérifie si la date de projection est dans la semaine en cours (du Lundi au Dimanche)
-function isScreeningInCurrentWeek(dateStr) {
-  if (!dateStr) return false;
+  // Helper : Vérifie si la date de projection est dans la semaine en cours (du Lundi au Dimanche)
+  function isScreeningInCurrentWeek(dateStr) {
+    if (!dateStr) return false;
 
-  let screeningDate;
+    let screeningDate;
 
-  // Prise en charge des formats "JJ/MM/AA", "JJ/MM/AAAA" ou "AAAA-MM-JJ"
-  if (typeof dateStr === 'string' && dateStr.includes('/')) {
-    const parts = dateStr.split('/');
-    if (parts.length === 3) {
-      const day = parseInt(parts[0], 10);
-      const month = parseInt(parts[1], 10) - 1; // Les mois vont de 0 à 11 en JS
-      let year = parseInt(parts[2], 10);
-      if (year < 100) year += 2000;
-      screeningDate = new Date(year, month, day);
+    if (typeof dateStr === 'string' && dateStr.includes('/')) {
+      const parts = dateStr.split('/');
+      if (parts.length === 3) {
+        const day = parseInt(parts[0], 10);
+        const month = parseInt(parts[1], 10) - 1;
+        let year = parseInt(parts[2], 10);
+        if (year < 100) year += 2000;
+        screeningDate = new Date(year, month, day);
+      }
+    } else {
+      screeningDate = new Date(dateStr);
     }
-  } else {
-    screeningDate = new Date(dateStr);
+
+    if (!screeningDate || isNaN(screeningDate.getTime())) return false;
+
+    const now = new Date();
+    const dayOfWeek = now.getDay();
+    const distanceToMonday = dayOfWeek === 0 ? -6 : 1 - dayOfWeek;
+
+    const monday = new Date(now);
+    monday.setDate(now.getDate() + distanceToMonday);
+    monday.setHours(0, 0, 0, 0);
+
+    const sunday = new Date(monday);
+    sunday.setDate(monday.getDate() + 6);
+    sunday.setHours(23, 59, 59, 999);
+
+    return screeningDate >= monday && screeningDate <= sunday;
   }
-
-  if (!screeningDate || isNaN(screeningDate.getTime())) return false;
-
-  const now = new Date();
-
-  // Calcul du Lundi 00:00:00 et du Dimanche 23:59:59 de la semaine actuelle
-  const dayOfWeek = now.getDay(); // 0 = Dimanche, 1 = Lundi, ...
-  const distanceToMonday = dayOfWeek === 0 ? -6 : 1 - dayOfWeek;
-
-  const monday = new Date(now);
-  monday.setDate(now.getDate() + distanceToMonday);
-  monday.setHours(0, 0, 0, 0);
-
-  const sunday = new Date(monday);
-  sunday.setDate(monday.getDate() + 6);
-  sunday.setHours(23, 59, 59, 999);
-
-  return screeningDate >= monday && screeningDate <= sunday;
-}
 
   // ----------------- Historique des Projections (LetterboCS) -----------------
 
@@ -1401,14 +1446,13 @@ function isScreeningInCurrentWeek(dateStr) {
     }
   }
 
-function renderHistory() {
+  function renderHistory() {
     const container = elements.historyList;
     if (!container) return;
 
     if (state.screenings.length === 0) {
       container.innerHTML = `
         <div class="empty-state">
-          <div class="empty-icon">📽️</div>
           <h3>Aucun film dans l'historique pour l'instant</h3>
         </div>`;
       return;
@@ -1435,9 +1479,6 @@ function renderHistory() {
           ? item.screening_date
           : '?/?/?';
         const dateHtml = `<span class="history-date">${escapeHtml(displayDate)}</span>`;
-
-        // Vérification si la projection a lieu cette semaine
-        const isThisWeek = isScreeningInCurrentWeek(item.screening_date);
 
         const buttonHtml = `<button class="btn-rate-movie" data-movie-id="${item.movie_id}" data-movie-title="${escapeHtml(item.title)}">
           Donner mon avis
@@ -1479,7 +1520,6 @@ function renderHistory() {
       })
       .join('');
 
-    // Attachement de l'événement uniquement sur les boutons affichés
     container.querySelectorAll('.btn-rate-movie').forEach((btn) => {
       btn.addEventListener('click', (e) => {
         const movieId = e.currentTarget.dataset.movieId;
@@ -1501,19 +1541,17 @@ function renderHistory() {
     if (elements.reviewTextInput) elements.reviewTextInput.value = '';
     if (elements.reviewWordInput) elements.reviewWordInput.value = '';
 
-    setReviewRating(7.5); // Note par défaut au lancement de la modale
+    setReviewRating(7.5);
 
     if (elements.reviewModal) elements.reviewModal.classList.remove('hidden');
   }
 
   function setReviewRating(rating) {
-    // Sécurité : borne entre 0 et 10, arrondi au 0.5 le plus proche
     const clamped = Math.max(0, Math.min(10, Math.round(rating * 2) / 2));
     state.selectedReviewRating = clamped;
 
     if (elements.reviewRatingValue) elements.reviewRatingValue.value = clamped;
     if (elements.starPickerLabel) {
-      // Affiche "7.5 / 10" ou "8 / 10" proprement
       const formatted = Number.isInteger(clamped) ? clamped : clamped.toFixed(1);
       elements.starPickerLabel.textContent = `${formatted} / 10`;
     }
@@ -1550,7 +1588,6 @@ function renderHistory() {
     }
 
     try {
-      // 1. Submit review & rating
       const reviewPayload = {
         movie_id: movieId,
         reviewer_name: state.username,
@@ -1570,7 +1607,6 @@ function renderHistory() {
         return;
       }
 
-      // 2. Submit word to cloud if filled
       if (word) {
         await authFetch('/api/wordcloud', {
           method: 'POST',
