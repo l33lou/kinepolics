@@ -26,15 +26,15 @@ help: ## Affiche la liste des commandes disponibles
 	@echo ""
 
 run: ## Démarre le serveur Python sur le port configuré (défaut : 8000)
-	@echo "🚀 Démarrage du serveur sur http://localhost:$(PORT) ..."
+	@echo "Démarrage du serveur sur http://localhost:$(PORT) ..."
 	PORT=$(PORT) $(PYTHON) server.py
 
 test: ## Lance la suite de tests unitaires avec unittest
-	@echo "🧪 Exécution des tests unitaires..."
+	@echo "Exécution des tests unitaires..."
 	$(PYTHON) -m unittest discover -s . -p "test_*.py" -v
 
 db-reset: ## Supprime cinema.db et réinitialise la base via database.py
-	@echo "🗄️  Réinitialisation de la base de données ($(DB_FILE))..."
+	@echo "Réinitialisation de la base de données ($(DB_FILE))..."
 	rm -f $(DB_FILE)
 	$(PYTHON) database.py
 	@echo "✅ Base de données recréée avec succès."
@@ -49,9 +49,12 @@ db-users: ## Affiche les utilisateurs enregistrés dans cinema.db
 push: ## Stage, commit avec MSG="..." et push vers Git
 	@if [ -z "$(MSG)" ]; then \
 		echo "❌ Erreur : le message de commit est vide."; \
-		echo "👉 Utilisation : make push MSG=\"Votre message de commit\""; \
+		echo "Utilisation : make push MSG=\"Votre message de commit\""; \
 		exit 1; \
 	fi
 	git add -A
 	git commit -m "$(MSG)"
 	git push
+
+install: ## Installer les dépendances Python depuis requirements.txt
+	$(PYTHON) -m pip install -r requirements.txt

@@ -38,6 +38,10 @@ const API_BASE_URL = (window.location.hostname === "localhost" || window.locatio
     selectedTmdbMovie: null,
     searchDebounceTimer: null,
     selectedReviewRating: 5,
+    treasuryOrders: [],
+    treasuryRefills: [],
+    adminMode: null,
+    returnToVisitor: false,
     authMode: 'login', // 'login' or 'register'
     get isAdmin() {
       return !!(this.user && this.user.is_admin);
@@ -62,6 +66,8 @@ const API_BASE_URL = (window.location.hostname === "localhost" || window.locatio
     // Auth
     loginBtn: document.getElementById('loginBtn'),
     logoutBtn: document.getElementById('logoutBtn'),
+    visitorAdminAccess: document.getElementById('visitor-admin-access'),
+    openAdminToolsBtn: document.getElementById('open-admin-tools-btn'),
     userDisplayName: document.getElementById('user-display-name') || document.querySelector('#loginBtn span'),
     authModal: document.getElementById('auth-modal'),
     closeAuthModalBtn: document.getElementById('close-auth-modal-btn'),
@@ -149,6 +155,22 @@ const API_BASE_URL = (window.location.hostname === "localhost" || window.locatio
     leaderboardSuggesters: document.getElementById('leaderboard-suggesters'),
     adminUsersPanel: document.getElementById('admin-users-panel'),
     adminUsersList: document.getElementById('admin-users-list'),
+
+    // stats et trucs utiles pour l'admin :
+    adminSidebarStack: document.getElementById('admin-sidebar-stack'),
+    adminTreasuryPanel: document.getElementById('admin-treasury-panel'),
+    adminRefillToggle: document.getElementById('admin-refill-toggle'),
+    adminRefillModal: document.getElementById('admin-refill-modal'),
+    closeAdminRefillModalBtn: document.getElementById('close-admin-refill-modal-btn'),
+    adminTreasuryList: document.getElementById('admin-treasury-list'),
+    adminRefillForm: document.getElementById('admin-refill-form'),
+    adminRefillList: document.getElementById('admin-refill-list'),
+    adminRefillDate: document.getElementById('admin-refill-date'),
+    adminModeBar: document.getElementById('admin-mode-bar'),
+    adminModeHost: document.getElementById('admin-mode-host'),
+    adminModeViewHost: document.getElementById('admin-mode-view-host'),
+    exitAdminModeBtn: document.getElementById('exit-admin-mode-btn'),
+    treasuryProfit: document.getElementById('treasury-profit'),
   };
 
   // ----------------- Initialization -----------------
@@ -183,10 +205,40 @@ const API_BASE_URL = (window.location.hostname === "localhost" || window.locatio
   // ----------------- Event Listeners -----------------
 
   function setupEventListeners() {
+    document.querySelectorAll('[data-admin-mode]').forEach((button) => {
+      button.addEventListener('click', () => enterAdminMode(button.dataset.adminMode));
+    });
+
+    if (elements.adminModeViewHost) {
+      elements.adminModeViewHost.addEventListener('change', handleCurrentOrderStatusChange);
+    }
+
+    document.querySelectorAll('[data-exit-admin-mode], #exit-admin-mode-btn').forEach((button) => {
+      button.addEventListener('click', exitAdminMode);
+    });
+
+    if (elements.adminRefillToggle) {
+      elements.adminRefillToggle.addEventListener('click', () => {
+        elements.adminRefillModal?.classList.remove('hidden');
+        elements.adminRefillDate.value = localDateInputValue();
+      });
+    }
+
+    if (elements.closeAdminRefillModalBtn) {
+      elements.closeAdminRefillModalBtn.addEventListener('click', closeAdminRefillModal);
+    }
+
+    if (elements.adminRefillModal) {
+      elements.adminRefillModal.addEventListener('click', (event) => {
+        if (event.target === elements.adminRefillModal) closeAdminRefillModal();
+      });
+    }
+
     // Navigation Tabs
     elements.navLinks.forEach((link) => {
       link.addEventListener('click', (e) => {
         e.preventDefault();
+        if (state.adminMode) exitAdminMode(false);
         let tabId = link.dataset.tab;
 
         if (!tabId) {
@@ -214,6 +266,10 @@ const API_BASE_URL = (window.location.hostname === "localhost" || window.locatio
     }
 
     // Logout Button
+    if (elements.openAdminToolsBtn) {
+      elements.openAdminToolsBtn.addEventListener('click', () => enterAdminMode('users'));
+    }
+
     if (elements.logoutBtn) {
       elements.logoutBtn.addEventListener('click', () => {
         handleLogout();
@@ -326,6 +382,13 @@ const API_BASE_URL = (window.location.hostname === "localhost" || window.locatio
     // Admin Add Product Button
     if (elements.adminAddProductBtn) {
       elements.adminAddProductBtn.addEventListener('click', openAddProductModal);
+    }
+
+    if (elements.adminRefillForm) {
+      elements.adminRefillForm.addEventListener('submit', handleTreasuryRefillSubmit);
+    }
+    if (elements.adminTreasuryList) {
+      elements.adminTreasuryList.addEventListener('change', handleProjectionDateChange);
     }
 
     // Admin Product Modal Controls
@@ -507,6 +570,10 @@ const API_BASE_URL = (window.location.hostname === "localhost" || window.locatio
   }
 
   function updateUserDisplay() {
+    if (elements.visitorAdminAccess) {
+      elements.visitorAdminAccess.classList.toggle('hidden', !state.isAdmin);
+    }
+
     if (state.user) {
       const adminBadge = state.isAdmin ? ' (Admin)' : '';
       const text = `${state.username}${adminBadge}`;
@@ -692,6 +759,72 @@ const API_BASE_URL = (window.location.hostname === "localhost" || window.locatio
 
   // ----------------- Navigation -----------------
 
+  async function enterAdminMode(mode) {
+    if (!state.token) return;
+    if (mode !== 'orders' && !state.isAdmin) return;
+
+    state.adminMode = mode;
+    state.returnToVisitor = false;
+    document.body.classList.add('admin-mode-active');
+    const visitorHeader = document.querySelector('.hero-poster');
+    visitorHeader?.classList.add('hidden');
+    elements.adminModeBar?.querySelectorAll('[data-admin-mode]').forEach((button) => {
+      button.classList.toggle('active', button.dataset.adminMode === mode);
+    });
+
+    elements.tabPanes.forEach((pane) => {
+      pane.style.display = 'none';
+      pane.classList.remove('active');
+    });
+
+    if (elements.adminModeHost) elements.adminModeHost.classList.remove('hidden');
+    if (elements.adminModeViewHost) elements.adminModeViewHost.innerHTML = '';
+
+    if (mode === 'users' && elements.adminUsersPanel) {
+      elements.adminModeViewHost?.appendChild(elements.adminUsersPanel);
+    } else if (mode === 'treasury' && elements.adminTreasuryPanel) {
+      elements.adminModeViewHost?.appendChild(elements.adminTreasuryPanel);
+    } else if (mode === 'orders') {
+      if (!state.treasuryOrders.length) {
+        if (state.isAdmin) {
+          await loadAdminTreasury();
+        } else {
+          try {
+            const res = await authFetch('/api/orders');
+            const data = await res.json();
+            if (res.ok) state.treasuryOrders = data.orders || [];
+          } catch (err) {
+            console.error('Erreur chargement commandes', err);
+          }
+        }
+      }
+      renderCurrentOrders();
+    }
+  }
+
+  function exitAdminMode(restoreTab = true) {
+    state.adminMode = null;
+    state.returnToVisitor = true;
+    document.body.classList.remove('admin-mode-active');
+    document.querySelector('.hero-poster')?.classList.remove('hidden');
+    elements.adminModeHost?.classList.add('hidden');
+
+    if (elements.adminUsersPanel && elements.adminSidebarStack) {
+      elements.adminSidebarStack.appendChild(elements.adminUsersPanel);
+    }
+    if (elements.adminTreasuryPanel && elements.adminSidebarStack) {
+      elements.adminSidebarStack.appendChild(elements.adminTreasuryPanel);
+    }
+
+    elements.adminModeViewHost && (elements.adminModeViewHost.innerHTML = '');
+    elements.adminModeBar?.querySelectorAll('[data-admin-mode]').forEach((button) => button.classList.remove('active'));
+
+    if (restoreTab) {
+      const activeTab = resolveTabId(localStorage.getItem('cinema_active_tab')) || 'vote-section';
+      switchTab(activeTab);
+    }
+  }
+
   function switchTab(tabId) {
     elements.navLinks.forEach((link) => {
       const linkTab = link.dataset.tab || (link.getAttribute('href') ? link.getAttribute('href').replace('#', '') : '');
@@ -781,12 +914,12 @@ const API_BASE_URL = (window.location.hostname === "localhost" || window.locatio
       .map((m) => {
         const adminControls = state.isAdmin
           ? `
-            <div class="admin-movie-actions" style="display: flex; gap: 8px; margin-top: 10px; padding-top: 10px; border-top: 1px dashed rgba(255,255,255,0.1);">
-              <button class="btn-utility btn-admin-screen" data-movie-id="${m.id}" data-movie-title="${escapeHtml(m.title)}" style="flex: 2; font-size: 0.78rem; justify-content: center; background: rgba(212, 175, 55, 0.15); border-color: var(--accent-gold); color: var(--accent-gold);">
+            <div class="admin-movie-actions">
+              <button class="btn-utility btn-admin-screen" data-movie-id="${m.id}" data-movie-title="${escapeHtml(m.title)}">
                 Marquer projeté
               </button>
-              <button class="btn-utility btn-admin-delete" data-movie-id="${m.id}" data-movie-title="${escapeHtml(m.title)}" style="flex: 1; font-size: 0.78rem; justify-content: center; background: rgba(220, 53, 69, 0.15); border-color: #dc3545; color: #ff6b6b;" title="Supprimer la suggestion">
-                Poubelle
+              <button class="btn-utility btn-admin-delete" data-movie-id="${m.id}" data-movie-title="${escapeHtml(m.title)}" title="Supprimer la suggestion">
+                Supprimer
               </button>
             </div>
           `
@@ -1722,14 +1855,28 @@ const API_BASE_URL = (window.location.hostname === "localhost" || window.locatio
   }
 
   async function loadAdminUsers() {
-    if (!elements.adminUsersPanel || !elements.adminUsersList) return;
+    if (!elements.adminUsersPanel || !elements.adminUsersList || !elements.adminSidebarStack) return;
 
     if (!state.isAdmin || !state.token) {
-      elements.adminUsersPanel.classList.add('hidden');
+      elements.adminSidebarStack?.classList.add('hidden');
+      if (elements.adminModeBar && state.token) {
+        elements.adminModeBar.classList.remove('hidden');
+        elements.adminModeBar.querySelectorAll('[data-admin-mode="users"], [data-admin-mode="treasury"]').forEach((button) => button.classList.add('hidden'));
+        elements.adminModeBar.querySelector('[data-admin-mode="orders"]')?.classList.remove('hidden');
+      } else {
+        elements.adminModeBar?.classList.add('hidden');
+      }
+      exitAdminMode(false);
       return;
     }
 
+    elements.adminSidebarStack?.classList.add('hidden');
+    elements.adminModeHost?.classList.add('hidden');
+    elements.adminModeBar?.classList.remove('hidden');
+    elements.adminModeBar?.querySelectorAll('[data-admin-mode]').forEach((button) => button.classList.remove('hidden'));
     elements.adminUsersPanel.classList.remove('hidden');
+    elements.adminTreasuryPanel?.classList.remove('hidden');
+    loadAdminTreasury();
 
     try {
       const res = await authFetch('/api/admin/users');
@@ -1742,6 +1889,268 @@ const API_BASE_URL = (window.location.hostname === "localhost" || window.locatio
     } catch (err) {
       console.error('Erreur chargement utilisateurs', err);
       elements.adminUsersList.innerHTML = '<div class="stats-empty" style="padding: 1rem;">Impossible de charger la liste des comptes.</div>';
+    }
+  }
+
+  async function loadAdminTreasury() {
+    if (!elements.adminTreasuryList || !state.isAdmin || !state.token) return;
+    if (elements.adminRefillDate && !elements.adminRefillDate.value) {
+      elements.adminRefillDate.value = new Date().toLocaleDateString('en-CA');
+    }
+
+    try {
+      const res = await authFetch('/api/admin/treasury');
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Accès refusé.');
+      state.treasuryOrders = data.orders || [];
+      state.treasuryRefills = data.refills || [];
+      renderAdminTreasury(state.treasuryOrders, state.treasuryRefills);
+    } catch (err) {
+      console.error('Erreur chargement trésorerie', err);
+      elements.adminTreasuryList.innerHTML = '<div class="stats-empty" style="padding: 1rem;">Impossible de charger la trésorerie.</div>';
+    }
+  }
+
+  function closeAdminRefillModal() {
+    elements.adminRefillModal?.classList.add('hidden');
+  }
+
+  function formatEuros(amount) {
+    return Number(amount || 0).toLocaleString('fr-FR', { style: 'currency', currency: 'EUR' });
+  }
+  function localDateInputValue() {
+    const now = new Date();
+    const month = String(now.getMonth() + 1).padStart(2, '0');
+    const day = String(now.getDate()).padStart(2, '0');
+    return `${now.getFullYear()}-${month}-${day}`;
+  }
+  elements.adminRefillDate.value = localDateInputValue();
+  elements.adminRefillDate.value = localDateInputValue();
+
+  function renderAdminTreasury(orders, refills = []) {
+    const groups = new Map();
+
+    orders.forEach((order) => {
+      const projectionDate = order.projection_date || '';
+      if (!groups.has(projectionDate)) groups.set(projectionDate, { orders: [], refills: [] });
+      groups.get(projectionDate).orders.push(order);
+    });
+
+    refills.forEach((refill) => {
+      const refillDate = refill.refill_date || '';
+      if (!groups.has(refillDate)) groups.set(refillDate, { orders: [], refills: [] });
+      groups.get(refillDate).refills.push(refill);
+    });
+
+    if (!groups.size) {
+      elements.adminTreasuryList.innerHTML = '<div class="stats-empty" style="padding: 1rem;">Aucune activité enregistrée.</div>';
+    } else {
+      elements.adminTreasuryList.innerHTML = [...groups.entries()]
+        .sort(([dateA], [dateB]) => dateB.localeCompare(dateA))
+        .map(([dateKey, day]) => {
+          const sold = day.orders.reduce((sum, order) => sum + Number(order.total_price || 0), 0);
+          const expense = day.refills.reduce((sum, refill) => sum + Number(refill.amount || 0), 0);
+          const dateLabel = dateKey ? new Date(`${dateKey}T12:00:00`).toLocaleDateString('fr-FR') : 'Date à définir';
+
+          const orderRows = day.orders.map((order) => {
+            const itemDetails = (order.items || []).map((item) =>
+              `${escapeHtml(item.product_name)} × ${item.quantity}`
+            ).join(' · ');
+            const status = order.is_paid ? 'Encaissée' : 'À encaisser';
+            const paidAmount = order.is_paid ? Number(order.total_price || 0) : 0;
+
+            return `
+              <div class="treasury-order-row">
+                <div class="treasury-order-person">
+                  <strong>${escapeHtml(order.customer_name)}</strong>
+                  <small>${itemDetails || 'Détail indisponible'}</small>
+                </div>
+                <div class="treasury-order-status ${order.is_paid ? 'is-paid' : 'is-pending'}">${status}</div>
+                <strong class="treasury-order-paid">${formatEuros(paidAmount)}</strong>
+              </div>`;
+          }).join('');
+
+          const refillRows = day.refills.map((refill) => `
+            <div class="treasury-refill-row treasury-refill-row-negative">
+              <span><strong>${escapeHtml(refill.description)}</strong><small>Dépense</small></span>
+              <strong>− ${formatEuros(refill.amount)}</strong>
+            </div>`).join('');
+
+          let summaryAmount = '';
+          if (day.refills.length && !day.orders.length) {
+            summaryAmount = `<strong class="treasury-expense-negative">− ${formatEuros(expense)}</strong>`;
+          } else if (expense > 0) {
+            summaryAmount = `<span class="treasury-day-amounts"><strong>${formatEuros(sold)}</strong><strong class="treasury-expense-negative">− ${formatEuros(expense)}</strong></span>`;
+          } else {
+            summaryAmount = `<strong>${formatEuros(sold)}</strong>`;
+          }
+
+          return `
+            <details class="treasury-day-group">
+              <summary class="treasury-day-summary">
+                <span class="treasury-day-label"><span class="treasury-day-chevron" aria-hidden="true">▸</span><strong>${escapeHtml(dateLabel)}</strong></span>
+                ${summaryAmount}
+              </summary>
+              <div class="treasury-day-details">
+                ${orderRows}${refillRows}
+              </div>
+            </details>`;
+        }).join('');
+    }
+
+    const paidSales = orders.reduce((sum, order) => sum + (order.is_paid ? Number(order.total_price || 0) : 0), 0);
+    const totalExpenses = refills.reduce((sum, refill) => sum + Number(refill.amount || 0), 0);
+    const profit = paidSales - totalExpenses;
+    if (elements.treasuryProfit) {
+      elements.treasuryProfit.innerHTML = `Bénéfices : <strong class="${profit < 0 ? 'treasury-expense-negative' : ''}">${profit < 0 ? '− ' : ''}${formatEuros(Math.abs(profit))}</strong>`;
+    }
+  }
+
+  async function handleCurrentOrderStatusChange(event) {
+    const select = event.target.closest('.order-status-select');
+    if (!select) return;
+
+    const orderId = select.dataset.orderId;
+    const updates = select.dataset.statusType === 'payment'
+      ? { is_paid: select.value === 'paid' }
+      : { status: select.value === 'prepared' ? 'prepared' : 'pending' };
+
+    try {
+      const res = await authFetch(`/api/orders/${orderId}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(updates),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Modification impossible.');
+      await loadAdminTreasury();
+      renderCurrentOrders();
+      showToast('Statut de la commande mis à jour.', 'success');
+    } catch (err) {
+      console.error(err);
+      showToast(err.message || 'Modification impossible.', 'error');
+      await loadAdminTreasury();
+      renderCurrentOrders();
+    }
+  }
+
+  function renderCurrentOrders() {
+    if (!elements.adminModeViewHost) return;
+
+    const orders = state.treasuryOrders || [];
+    const quantities = new Map();
+
+    orders.forEach((order) => {
+      (order.items || []).forEach((item) => {
+        const key = item.product_name || 'Produit';
+        quantities.set(key, (quantities.get(key) || 0) + Number(item.quantity || 0));
+      });
+    });
+
+    const preparationRows = [...quantities.entries()]
+      .sort(([nameA], [nameB]) => nameA.localeCompare(nameB))
+      .map(([name, quantity]) => `
+        <div class="order-aggregate-row">
+          <strong>${escapeHtml(name)}</strong>
+          <span>× ${quantity}</span>
+        </div>`).join('');
+
+    const orderCards = orders.map((order) => {
+      const items = (order.items || []).map((item) =>
+        `${escapeHtml(item.product_name)} × ${item.quantity}`
+      ).join(' · ');
+      const prepValue = order.status === 'prepared' ? 'prepared' : 'ordered';
+      const paymentValue = order.is_paid ? 'paid' : 'collect';
+
+      return `
+        <article class="current-order-card">
+          <div class="current-order-heading">
+            <div>
+              <strong>${escapeHtml(order.customer_name)}</strong>
+              <small>${escapeHtml(order.order_code)} · ${escapeHtml(order.payment_method || 'carte')}</small>
+            </div>
+            <strong>${formatEuros(order.total_price)}</strong>
+          </div>
+          <p class="current-order-items">${items || 'Détail indisponible'}</p>
+          <div class="current-order-controls">
+            <label>Préparation
+              <select class="order-status-select" data-status-type="prep" data-order-id="${order.id}">
+                <option value="ordered" ${prepValue === 'ordered' ? 'selected' : ''}>Commandé</option>
+                <option value="prepared" ${prepValue === 'prepared' ? 'selected' : ''}>Préparé</option>
+              </select>
+            </label>
+            <label>Paiement
+              <select class="order-status-select" data-status-type="payment" data-order-id="${order.id}">
+                <option value="collect" ${paymentValue === 'collect' ? 'selected' : ''}>À encaisser</option>
+                <option value="paid" ${paymentValue === 'paid' ? 'selected' : ''}>Payé</option>
+              </select>
+            </label>
+          </div>
+        </article>`;
+    }).join('');
+
+    elements.adminModeViewHost.innerHTML = `
+      <div class="current-orders-view">
+        <div class="admin-view-header">
+          <h2>COMMANDES EN COURS</h2>
+          <p>Préparation réelle des commandes de la projection.</p>
+        </div>
+        <section class="order-aggregate">
+          <h3>À préparer</h3>
+          ${preparationRows || '<p class="stats-empty">Aucune commande à préparer.</p>'}
+        </section>
+        <div class="current-orders-list">
+          ${orderCards || '<p class="stats-empty">Aucune commande enregistrée.</p>'}
+        </div>
+      </div>`;
+  }
+
+  async function handleTreasuryRefillSubmit(event) {
+    event.preventDefault();
+    const formData = new FormData(elements.adminRefillForm);
+    const refill = Object.fromEntries(formData.entries());
+    refill.amount = Number(refill.amount);
+
+    try {
+      const res = await authFetch('/api/admin/treasury/refills', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(refill),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        showToast(data.error || 'Impossible d’enregistrer le réassort.', 'error');
+        return;
+      }
+      elements.adminRefillForm.reset();
+      closeAdminRefillModal();
+      elements.adminRefillDate.value = new Date().toLocaleDateString('en-CA');
+      showToast('Réassort enregistré.', 'success');
+      loadAdminTreasury();
+    } catch (err) {
+      console.error(err);
+      showToast('Erreur réseau.', 'error');
+    }
+  }
+
+  async function handleProjectionDateChange(event) {
+    const input = event.target.closest('.treasury-projection-date');
+    if (!input) return;
+    try {
+      const res = await authFetch(`/api/orders/${input.dataset.orderId}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ projection_date: input.value }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        showToast(data.error || 'Impossible de modifier la date.', 'error');
+        return;
+      }
+      loadAdminTreasury();
+    } catch (err) {
+      console.error(err);
+      showToast('Erreur réseau.', 'error');
     }
   }
 

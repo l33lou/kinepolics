@@ -369,6 +369,8 @@ body.menu-active .banner-wrapper {
 
 .movie-card {
   flex: 0 0 420px;
+  width: 420px;
+  height: 210px;
   scroll-snap-align: start;
   display: flex;
   flex-direction: row;
@@ -390,7 +392,7 @@ body.menu-active .banner-wrapper {
   position: relative;
   width: 140px;
   min-width: 140px;
-  aspect-ratio: 2 / 3;
+  height: 208px;
   flex-shrink: 0;
   background-color: var(--bg-ticket); 
   border-top-left-radius: 12px;
@@ -402,9 +404,12 @@ body.menu-active .banner-wrapper {
   width: 100%;
   height: 100%;
   object-fit: cover;
+  object-position: top center;
 }
 
 .movie-info {
+  height: 208px;
+  min-height: 0;
   padding: 1rem;
   display: flex;
   flex-direction: column;
@@ -443,7 +448,43 @@ body.menu-active .banner-wrapper {
   position: relative;
 }
 
-/* Style et positionnement du badge en haut à droite */
+.admin-movie-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: auto;
+  padding-top: 10px;
+  border-top: 1px dashed var(--border-subtle);
+}
+
+.admin-movie-actions .btn-utility {
+  flex: 1 1 0;
+  height: 34px;
+  min-height: 34px;
+  max-height: 34px;
+  padding: 4px 8px;
+  justify-content: center;
+  font-family: var(--font-vintage);
+  font-size: 0.78rem;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-main);
+}
+
+.admin-movie-actions .btn-admin-screen {
+  border-color: var(--border-main);
+}
+
+.admin-movie-actions .btn-admin-delete {
+  color: #7c2626;
+  border-color: #78272f;
+}
+
+.admin-movie-actions .btn-utility:hover {
+  background: var(--btn-bg);
+  color: var(--text-light);
+  border-color: var(--border-main);
+}
+
 .badge-screened {
   position: absolute;
   top: 22px;
@@ -667,6 +708,8 @@ body.menu-active .banner-wrapper {
 
   .movie-card {
     flex: 0 0 calc(100% - 12px);
+    width: calc(100% - 12px);
+    height: 210px;
     max-width: calc(100% - 12px);
     margin: 4px 6px;
   }
@@ -674,9 +717,11 @@ body.menu-active .banner-wrapper {
   .movie-poster-wrapper {
     width: 105px;
     min-width: 105px;
+    height: 208px;
   }
 
   .movie-info {
+    height: 208px;
     padding: 0.75rem 0.85rem;
   }
 
@@ -686,7 +731,7 @@ body.menu-active .banner-wrapper {
 
   .movie-desc {
     font-size: 0.78rem;
-    -webkit-line-clamp: 3;
+    -webkit-line-clamp: 2;
   }
 
   .history-header {
@@ -1944,9 +1989,173 @@ body.menu-active .banner-wrapper {
   width: 100%;
 }
 
+.admin-mode-bar {
+  display: block;
+  width: calc(100% - 40px);
+  max-width: 850px;
+  margin: 0 auto;
+  text-align: center;
+}
+
+.admin-mode-links {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 14px;
+  padding: 8px 0;
+}
+
+.admin-mode-btn {
+  border: 0;
+  background: transparent;
+  padding: 0;
+  color: var(--text-main);
+  font-family: var(--font-vintage);
+  font-size: 1.05rem;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  cursor: pointer;
+  transition: color 0.2s ease;
+}
+
+.admin-mode-btn.active,
+.admin-mode-btn:hover {
+  color: var(--text-muted);
+}
+
+.admin-mode-bar .menu-star {
+  color: var(--text-main);
+  font-size: 0.8rem;
+}
+
+ .visitor-admin-access {
+  margin: -10px 0 8px;
+  text-align: center;
+  color: var(--text-muted);
+  font-size: 0.78rem;
+  line-height: 1.4;
+}
+
+.visitor-admin-access button {
+  border: 0;
+  border-bottom: 1px dotted currentColor;
+  padding: 0;
+  background: transparent;
+  color: var(--text-main);
+  font: inherit;
+  cursor: pointer;
+}
+
+.visitor-admin-access button:hover {
+  color: var(--text-muted);
+}
+
+body.admin-mode-active .hero-poster {
+  display: none;
+}
+
+body.admin-mode-active .page-layout {
+  padding-top: 12px;
+}
+
+body.admin-mode-active .website-ticket {
+  width: calc(100% - 40px);
+}
+
+body.admin-mode-active .admin-mode-bar {
+  width: 100%;
+  max-width: none;
+  margin: 0;
+}
+
+.admin-mode-host {
+  margin-bottom: 1.5rem;
+}
+
+.admin-compact-header {
+  width: 100%;
+  margin: 0 auto 1.25rem;
+  padding: 0.35rem 0 0;
+  text-align: center;
+}
+
+.admin-compact-header h1 {
+  font-family: 'EFCO Brooshire', display, sans-serif;
+  font-weight: normal;
+  color: var(--text-main);
+  text-shadow: none;
+  text-align: center;
+  width: 100%;
+  letter-spacing: 0;
+  line-height: 1;
+  font-size: 16.5cqi;
+  text-transform: none;
+  border-bottom: 6px double var(--border-main);
+  padding-bottom: 10px;
+  margin: 0 0 20px;
+}
+
+body.admin-mode-active .admin-compact-header h1 {
+  font-family: 'EFCO Brooshire', display, sans-serif !important;
+  font-weight: normal !important;
+  text-transform: none !important;
+}
+
+.admin-compact-header h1::after {
+  content: none;
+}
+
+.admin-description {
+  max-width: 680px;
+  margin: -0.55rem auto 0;
+  color: var(--text-muted);
+  font-size: 0.82rem;
+  line-height: 1.5;
+}
+
+.admin-inline-return {
+  border: 0;
+  border-bottom: 1px dotted currentColor;
+  padding: 0;
+  background: transparent;
+  color: var(--text-main);
+  font: inherit;
+  cursor: pointer;
+}
+
+.admin-inline-return:hover {
+  color: var(--text-muted);
+}
+
+.admin-return-btn {
+  display: block;
+  margin: 1.5rem auto 0;
+  border: 0;
+  background: transparent;
+  color: var(--text-muted);
+  font-family: var(--font-vintage);
+  font-size: 0.78rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  cursor: pointer;
+}
+
+.admin-return-btn:hover {
+  color: var(--text-main);
+}
+
 .page-layout .website-ticket {
   margin: 0;
   width: 100%;
+}
+
+.admin-sidebar-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  width: 100%;
+  max-width: 850px;
 }
 
 /* Admin Users Panel (outside .website-ticket) */
@@ -1985,21 +2194,340 @@ body.menu-active .banner-wrapper {
 
 @media (min-width: 1150px) {
   .page-layout {
-    flex-direction: row;
-    align-items: flex-start;
-    justify-content: center;
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-start;
   }
 
   .page-layout .website-ticket {
     flex: 0 1 850px;
   }
 
-  .admin-users-panel {
-    flex: 0 0 380px;
-    max-width: 380px;
-    position: sticky;
-    top: 20px;
+  .admin-sidebar-stack {
+    display: none;
   }
+}
+
+.treasury-dropdown-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  cursor: pointer;
+  list-style: none;
+  border-bottom: 1px solid transparent;
+  padding-bottom: 0;
+}
+
+.treasury-dropdown-summary::-webkit-details-marker {
+  display: none;
+}
+
+.treasury-dropdown-summary span:first-child {
+  display: grid;
+  gap: 0.25rem;
+}
+
+.treasury-dropdown-summary strong {
+  font-family: var(--font-vintage);
+  font-size: 1.15rem;
+  letter-spacing: 1.5px;
+}
+
+.treasury-dropdown-summary small {
+  color: var(--text-muted);
+  font-size: 0.82rem;
+}
+
+.treasury-dropdown-chevron {
+  flex: 0 0 auto;
+  font-size: 1.2rem;
+  transition: transform 0.2s ease;
+}
+
+.treasury-dropdown[open] .treasury-dropdown-summary {
+  border-bottom-color: var(--border-subtle);
+  padding-bottom: 0.75rem;
+  margin-bottom: 1rem;
+}
+
+.treasury-dropdown[open] .treasury-dropdown-chevron {
+  transform: rotate(180deg);
+}
+
+.treasury-dropdown-content {
+  display: grid;
+  gap: 0;
+}
+
+.treasury-refill-form {
+  display: grid;
+  gap: 0.55rem;
+  margin-bottom: 1rem;
+  padding: 0.9rem;
+  background-color: var(--bg-card);
+  border: 1px solid var(--border-main);
+  border-radius: var(--radius-md);
+}
+
+.treasury-refill-form h3,
+.treasury-day-group h3 {
+  font-family: var(--font-vintage);
+  font-size: 0.95rem;
+  color: var(--text-main);
+}
+
+.treasury-refill-form label,
+.treasury-order-details label {
+  display: grid;
+  gap: 0.25rem;
+  color: var(--text-muted);
+  font-size: 0.76rem;
+}
+
+.treasury-refill-form input,
+.treasury-refill-form textarea,
+.treasury-order-details input {
+  width: 100%;
+  min-width: 0;
+  padding: 0.5rem 0.55rem;
+  color: var(--text-main);
+  background: var(--bg-card-alt);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  font: inherit;
+}
+
+.treasury-refill-form textarea {
+  resize: vertical;
+  min-height: 82px;
+}
+
+.treasury-refill-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 0.8fr);
+  gap: 0.55rem;
+}
+
+.treasury-refill-form button {
+  justify-self: start;
+  margin-top: 0.2rem;
+}
+
+.treasury-refills {
+  margin-bottom: 1rem;
+  padding: 0.85rem;
+  background-color: var(--bg-card);
+  border: 1px solid var(--border-main);
+  border-radius: var(--radius-md);
+}
+
+.treasury-refills-heading,
+.treasury-refill-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.treasury-refills-heading {
+  padding-bottom: 0.5rem;
+  border-bottom: 1px solid var(--border-subtle);
+  font-size: 0.8rem;
+}
+
+.treasury-refill-row {
+  padding: 0.55rem 0;
+  border-bottom: 1px solid var(--border-subtle);
+  font-size: 0.78rem;
+}
+
+.treasury-refill-row:last-of-type {
+  border-bottom: 0;
+}
+
+.treasury-refill-row span {
+  display: grid;
+  gap: 0.2rem;
+  min-width: 0;
+}
+
+.treasury-refill-row small,
+.treasury-order-details small {
+  color: var(--text-muted);
+  font-size: 0.7rem;
+}
+
+.treasury-profit {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin: 0 0 0.75rem;
+  font-size: 0.9rem;
+}
+
+.treasury-profit strong {
+  font-size: 1.15rem;
+}
+
+.treasury-expense-negative,
+.treasury-refill-row-negative strong:last-child {
+  color: #8b2635;
+}
+
+.treasury-day-amounts {
+  display: grid;
+  justify-items: end;
+  gap: 0.1rem;
+}
+
+.treasury-expense-toggle {
+  width: 100%;
+  margin-bottom: 0.75rem;
+  padding: 0.65rem 0.8rem;
+  border: 1px solid var(--border-main);
+  border-radius: var(--radius-sm);
+  background: var(--btn-bg);
+  color: var(--text-light);
+  font-family: var(--font-vintage);
+  font-size: 0.82rem;
+  cursor: pointer;
+}
+
+.treasury-table-wrapper {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.treasury-day-group {
+  background-color: var(--bg-card);
+  border: 1px solid var(--border-main);
+  border-radius: var(--radius-md);
+}
+
+.treasury-day-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.8rem;
+  cursor: pointer;
+  list-style: none;
+  font-size: 0.82rem;
+}
+
+.treasury-day-summary::-webkit-details-marker {
+  display: none;
+}
+
+.treasury-day-label {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.treasury-day-chevron {
+  display: inline-block;
+  width: 0.75rem;
+  transition: transform 0.18s ease;
+}
+
+.treasury-day-group[open] .treasury-day-chevron {
+  transform: rotate(90deg);
+}
+
+.treasury-day-group[open] .treasury-day-summary {
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.treasury-day-details {
+  display: grid;
+}
+
+.treasury-order-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 0.65rem;
+  padding: 0.65rem 0.8rem;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.treasury-order-row:last-child {
+  border-bottom: 0;
+}
+
+.treasury-order-person {
+  display: grid;
+  gap: 0.15rem;
+  min-width: 0;
+  font-size: 0.78rem;
+}
+
+.treasury-order-person small {
+  color: var(--text-muted);
+  line-height: 1.35;
+}
+
+.treasury-order-status {
+  font-size: 0.68rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.treasury-order-status.is-paid {
+  color: #55713a;
+}
+
+.treasury-order-status.is-pending {
+  color: #8b2635;
+}
+
+.treasury-order-paid {
+  min-width: 58px;
+  text-align: right;
+  font-size: 0.78rem;
+}
+
+.treasury-order {
+  border-top: 1px solid var(--border-subtle);
+}
+
+.treasury-order summary {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.55rem 0;
+  color: var(--text-main);
+  cursor: pointer;
+  font-size: 0.76rem;
+  list-style-position: inside;
+}
+
+.treasury-order summary span {
+  min-width: 0;
+}
+
+.treasury-order-details {
+  display: grid;
+  gap: 0.5rem;
+  padding: 0 0 0.65rem 1rem;
+}
+
+.treasury-order-details ul {
+  display: grid;
+  gap: 0.25rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--text-main);
+  font-size: 0.75rem;
+}
+
+.treasury-order-details li {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.5rem;
 }
 
 .admin-users-table-wrapper {
@@ -2198,4 +2726,192 @@ body.menu-active .banner-wrapper {
   background-color: var(--btn-hover) !important;
   color: #ffffff !important;
   border-color: var(--btn-hover) !important;
+}
+
+.current-orders-view,
+.admin-view-header,
+.order-aggregate,
+.current-orders-list {
+  min-width: 0;
+}
+
+.admin-view-header {
+  margin-bottom: 1rem;
+  border-bottom: 1px solid var(--border-subtle);
+  padding-bottom: 0.75rem;
+}
+
+.admin-view-header h2 {
+  font-family: var(--font-vintage);
+  font-size: 1.15rem;
+  letter-spacing: 1.5px;
+}
+
+.admin-view-header p {
+  color: var(--text-muted);
+  font-size: 0.82rem;
+}
+
+.order-aggregate {
+  margin-bottom: 1rem;
+  padding: 0.9rem;
+  background: var(--bg-card);
+  border: 1px solid var(--border-main);
+  border-radius: var(--radius-md);
+}
+
+.order-aggregate h3 {
+  margin-bottom: 0.55rem;
+  font-family: var(--font-vintage);
+  font-size: 0.95rem;
+}
+
+.order-aggregate-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.45rem 0;
+  border-top: 1px solid var(--border-subtle);
+  font-size: 0.82rem;
+}
+
+.current-orders-list {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.current-order-card {
+  padding: 0.85rem;
+  background: var(--bg-card);
+  border: 1px solid var(--border-main);
+  border-radius: var(--radius-md);
+}
+
+.current-order-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.current-order-heading div {
+  display: grid;
+  gap: 0.1rem;
+}
+
+.current-order-heading small,
+.current-order-items {
+  color: var(--text-muted);
+  font-size: 0.76rem;
+}
+
+.current-order-items {
+  margin: 0.55rem 0;
+  line-height: 1.45;
+}
+
+.current-order-controls {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.75rem;
+}
+
+.current-order-controls label {
+  display: grid;
+  gap: 0.25rem;
+  color: var(--text-muted);
+  font-size: 0.72rem;
+}
+
+.order-status-select {
+  width: 100%;
+  min-height: 40px;
+  padding: 0.45rem 0.5rem;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  background: var(--bg-card-alt);
+  color: var(--text-main);
+  font: inherit;
+}
+
+@media (max-width: 700px) {
+  .page-layout {
+    padding: 8px;
+    gap: 10px;
+  }
+
+  body.admin-mode-active .website-ticket {
+    width: calc(100% - 16px);
+  }
+
+  .admin-mode-bar {
+    display: block;
+    width: calc(100% - 16px);
+    max-width: none;
+  }
+
+  .admin-mode-links {
+    gap: 8px;
+  }
+
+  .admin-mode-btn {
+    min-width: 0;
+    font-size: 0.78rem;
+    line-height: 1.25;
+  }
+
+  .admin-mode-bar .menu-star {
+    font-size: 0.65rem;
+  }
+
+  .treasury-day-summary {
+    padding: 0.75rem;
+  }
+
+  .treasury-order-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .treasury-order-status {
+    justify-self: end;
+  }
+
+  .treasury-order-paid {
+    grid-column: 2;
+  }
+
+  .current-order-controls {
+    grid-template-columns: 1fr;
+  }
+
+  .admin-users-panel {
+    border-radius: var(--radius-md);
+  }
+
+  .admin-users-table-wrapper {
+    overflow-x: visible;
+  }
+
+  .admin-users-table {
+    display: block;
+  }
+
+  .admin-users-table thead {
+    display: none;
+  }
+
+  .admin-users-table tbody,
+  .admin-users-table tr,
+  .admin-users-table td {
+    display: block;
+    width: 100%;
+  }
+
+  .admin-users-table tr {
+    border-bottom: 1px solid var(--border-subtle);
+  }
+
+  .admin-users-table td {
+    border: 0;
+  }
 }

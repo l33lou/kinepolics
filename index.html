@@ -29,7 +29,7 @@
       </div>
 
       <!-- Login Button Relocated Here -->
-      <div class="user-auth-widget" style="display: flex; align-items: center; gap: 10px; margin-left: 20px; margin-top: -10px; margin-bottom: 25px;">
+      <div class="user-auth-widget" style="display: flex; align-items: center; gap: 10px; margin-left: 20px; margin-top: -10px; margin-bottom: 4px;">
         <span class="spectateur-label">SPECTATEUR :</span>
         <button type="button" class="btn-utility btn-guest" id="loginBtn">
           <span id="user-display-name">Se connecter</span>
@@ -38,6 +38,11 @@
           Se déconnecter
         </button>
       </div>
+
+      <p class="visitor-admin-access hidden" id="visitor-admin-access">
+        Menu admin pour gérer les projections :
+        <button type="button" id="open-admin-tools-btn">ouvrir les outils</button>
+      </p>
 
       <!-- Vintage Separator Lines & Clean Star-Separated Menu -->
       <nav class="vintage-nav-container" aria-label="Menu principal">
@@ -58,6 +63,29 @@
 
     <!-- Main Section Content -->
     <main class="main-content">
+      <div class="admin-mode-host hidden" id="admin-mode-host">
+        <div class="admin-compact-header">
+          <h1>KinepoliCS</h1>
+          <p class="admin-description">
+            Menu admin pour gérer les projections : comptes des utilisateurs, trésorerie et commandes !
+            Retournez et modifiez ce que voient les visiteurs
+            <button type="button" class="admin-inline-return" data-exit-admin-mode>ici</button>.
+          </p>
+        </div>
+        <nav class="admin-mode-bar hidden" id="admin-mode-bar" aria-label="Modes administrateur">
+          <div class="separator-line"></div>
+          <div class="admin-mode-links">
+            <button type="button" class="admin-mode-btn" data-admin-mode="users">Gestion des comptes</button>
+            <span class="menu-star">★</span>
+            <button type="button" class="admin-mode-btn" data-admin-mode="treasury">Trésorerie</button>
+            <span class="menu-star">★</span>
+            <button type="button" class="admin-mode-btn" data-admin-mode="orders">Commandes en cours</button>
+          </div>
+          <div class="separator-line"></div>
+        </nav>
+        <div id="admin-mode-view-host"></div>
+        <button type="button" class="admin-return-btn" id="exit-admin-mode-btn" title="Retour au menu visiteur">Retour au menu visiteur</button>
+      </div>
 
       <!-- 1. VOS SUGGESTIONS DE FILM SECTION -->
       <section id="vote-section" class="tab-content active">
@@ -424,19 +452,61 @@
         </form>
       </div>
     </div>
+
+    <!-- ==================== MODAL : ENREGISTRER UNE DÉPENSE ==================== -->
+    <div class="modal-backdrop hidden" id="admin-refill-modal">
+      <div class="modal-card">
+        <h2>ENREGISTRER UNE DÉPENSE</h2>
+        <form class="treasury-refill-form" id="admin-refill-form">
+          <label for="admin-refill-description">Ce qui a été acheté</label>
+          <textarea id="admin-refill-description" name="description" maxlength="300" rows="3" placeholder="Ex. 20 paquets de maïs, huile, gobelets et serviettes" required></textarea>
+          <div class="treasury-refill-fields">
+            <div>
+              <label for="admin-refill-date">Date</label>
+              <input id="admin-refill-date" name="refill_date" type="date" required />
+            </div>
+            <div>
+              <label for="admin-refill-amount">Coût (€)</label>
+              <input id="admin-refill-amount" name="amount" type="number" min="0.01" step="0.01" placeholder="0,00" required />
+            </div>
+          </div>
+          <div style="display: flex; gap: 10px; margin-top: 0.5rem;">
+            <button type="button" class="btn-utility" id="close-admin-refill-modal-btn" style="flex: 1; justify-content: center;">Annuler</button>
+            <button type="submit" class="btn-suggest-primary" style="flex: 2; justify-content: center;">Ajouter la dépense</button>
+          </div>
+        </form>
+      </div>
+    </div>
     </div> <!-- /.website-ticket -->
 
-    <!-- Panneau Admin : Gestion des comptes (à droite sur ordinateur, en dessous sur mobile) -->
-    <aside class="admin-users-panel hidden" id="admin-users-panel" aria-label="Gestion des comptes">
-      <div class="admin-users-panel-header">
-        <h2>GESTION DES COMPTES</h2>
-        <p>Droits administrateur et suppression des membres.</p>
-      </div>
-      <div class="admin-users-table-wrapper" id="admin-users-list">
-        <div class="loading-state" style="padding: 1rem;">Chargement des comptes...</div>
-      </div>
-    </aside>
-  </div> <!-- /.page-layout -->
+    <!-- Colonne latérale Admin : Gestion des comptes + Trésorerie -->
+    <div class="admin-sidebar-stack hidden" id="admin-sidebar-stack">
+      <!-- Panneau Admin : Gestion des comptes -->
+      <aside class="admin-users-panel" id="admin-users-panel" aria-label="Gestion des comptes">
+        <div class="admin-users-panel-header">
+          <h2>GESTION DES COMPTES</h2>
+          <p>Droits administrateur et suppression des membres.</p>
+        </div>
+        <div class="admin-users-table-wrapper" id="admin-users-list">
+          <div class="loading-state" style="padding: 1rem;">Chargement des comptes...</div>
+        </div>
+      </aside>
+
+      <!-- Panneau Admin : Trésorerie par projection -->
+      <aside class="admin-users-panel treasury-panel" id="admin-treasury-panel" aria-label="Trésorerie">
+        <div class="admin-users-panel-header">
+          <h2>TRÉSORERIE</h2>
+          <p>Recettes des commandes et dépenses de réassort.</p>
+        </div>
+        <p class="treasury-profit" id="treasury-profit">Bénéfices : <strong>0,00 €</strong></p>
+        <button type="button" class="treasury-expense-toggle" id="admin-refill-toggle">
+          Enregistrer une dépense
+        </button>
+        <div class="treasury-table-wrapper" id="admin-treasury-list">
+          <div class="loading-state" style="padding: 1rem;">Chargement de la trésorerie...</div>
+        </div>
+      </aside>
+    </div>
 
   <script src="app.js"></script>
 
