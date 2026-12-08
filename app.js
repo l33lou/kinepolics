@@ -32,6 +32,7 @@ const API_BASE_URL = (window.location.hostname === "localhost" || window.locatio
     cart: JSON.parse(localStorage.getItem('cinema_cart') || '[]'),
     myOrders: JSON.parse(localStorage.getItem('cinema_my_orders') || '[]'),
     activeGenre: 'all',
+    movieSearch: '',
     movies: [],
     products: [],
     screenings: [],
@@ -83,6 +84,7 @@ const API_BASE_URL = (window.location.hostname === "localhost" || window.locatio
     // Suggestions / Movies
     moviesGrid: document.getElementById('movies-grid') || document.querySelector('.movie-grid'),
     genreFilters: document.getElementById('genre-filters'),
+    movieSearchInput: document.getElementById('movie-search-input'),
 
     // Snacks & Cart
     snacksGrid: document.getElementById('snacks-grid') || document.querySelector('.snack-grid'),
@@ -306,6 +308,13 @@ const API_BASE_URL = (window.location.hostname === "localhost" || window.locatio
     if (elements.closeSuccessModalBtn) {
       elements.closeSuccessModalBtn.addEventListener('click', () => {
         if (elements.orderSuccessModal) elements.orderSuccessModal.classList.add('hidden');
+      });
+    }
+
+    if (elements.movieSearchInput) {
+      elements.movieSearchInput.addEventListener('input', (event) => {
+        state.movieSearch = event.target.value.trim().toLowerCase();
+        renderMovies();
       });
     }
 
@@ -685,6 +694,25 @@ const API_BASE_URL = (window.location.hostname === "localhost" || window.locatio
     if (dropdown) dropdown.classList.add('hidden');
   }
 
+  function inferMovieGenre(tmdbMovie) {
+    const genreNames = (tmdbMovie.genre_ids || []).map((genreId) => ({
+      28: 'Action', 12: 'Fantasy & Sci-Fi', 16: 'Animation', 35: 'Comédie',
+      80: 'Action', 18: 'Drames', 14: 'Fantasy & Sci-Fi', 27: 'Horreur',
+      10402: 'Comédie musicale', 10749: 'Romance', 878: 'Fantasy & Sci-Fi',
+      53: 'Horreur', 10752: 'Action'
+    }[genreId])).filter(Boolean);
+
+    if (genreNames.includes('Horreur')) return 'Horreur';
+    if (genreNames.includes('Animation')) return 'Animation';
+    if (genreNames.includes('Fantasy & Sci-Fi')) return 'Fantasy & Sci-Fi';
+    if (genreNames.includes('Romance')) return 'Romance';
+    if (genreNames.includes('Comédie musicale')) return 'Comédie musicale';
+    if (genreNames.includes('Drames')) return 'Drames';
+    if (genreNames.includes('Comédie')) return 'Comédie';
+    if (genreNames.includes('Action')) return 'Action';
+    return 'Films cultes';
+  }
+
   async function handleSuggestMovieSubmit(e) {
     e.preventDefault();
 
@@ -703,6 +731,7 @@ const API_BASE_URL = (window.location.hostname === "localhost" || window.locatio
       year: state.selectedTmdbMovie.year,
       synopsis: state.selectedTmdbMovie.synopsis,
       poster_url: state.selectedTmdbMovie.poster_url,
+      genre: inferMovieGenre(state.selectedTmdbMovie),
       suggested_by: author,
     };
 
@@ -897,8 +926,11 @@ const API_BASE_URL = (window.location.hostname === "localhost" || window.locatio
     if (!elements.moviesGrid) return;
 
     const filteredMovies = state.movies.filter((m) => {
-      if (state.activeGenre === 'all') return true;
-      return m.genre && m.genre.toLowerCase().includes(state.activeGenre.toLowerCase());
+      const matchesGenre = state.activeGenre === 'all' ||
+        (m.genre && m.genre.toLowerCase().includes(state.activeGenre.toLowerCase()));
+      const searchable = `${m.title || ''} ${m.year || ''} ${m.genre || ''} ${m.suggested_by || ''}`.toLowerCase();
+      const matchesSearch = !state.movieSearch || searchable.includes(state.movieSearch);
+      return matchesGenre && matchesSearch;
     });
 
     if (filteredMovies.length === 0) {

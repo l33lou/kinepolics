@@ -350,7 +350,47 @@ body.menu-active .banner-wrapper {
   font-size: 0.95rem;
 }
 
-/* --- Cartes de films --- */
+.suggestion-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.movie-search {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 230px;
+  height: 38px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--text-muted);
+}
+
+.movie-search > span {
+  display: inline-flex !important;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  flex: 0 0 24px;
+  font-size: 18px !important;
+  line-height: 24px;
+  transform: translateY(0);
+}
+
+.movie-search input {
+  min-width: 0;
+  width: 190px;
+  height: 38px;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
 .movie-grid {
   display: flex;
   flex-direction: row;
@@ -638,6 +678,20 @@ body.menu-active .banner-wrapper {
    6. RESPONSIVE MOBILE
    ========================================================================== */
 @media (max-width: 768px) {
+  .suggestion-header-actions {
+    width: 100%;
+  }
+
+  .movie-search {
+    flex: 1 1 150px;
+    min-width: 0;
+  }
+
+
+.movie-search input {
+    width: 100%;
+  }
+
   .page-layout {
     padding: 10px;
     gap: 16px;

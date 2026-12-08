@@ -329,6 +329,7 @@ class CinemaRequestHandler(http.server.BaseHTTPRequestHandler):
                     year = int(release_date.split("-")[0]) if release_date and len(release_date) >= 4 else None
                     candidates.append({
                         "id": m.get("id"),
+                        "genre_ids": m.get("genre_ids") or [],
                         "title": m.get("title") or m.get("original_title"),
                         "year": year,
                         "synopsis": m.get("overview") or "Aucun synopsis disponible.",
@@ -352,6 +353,10 @@ class CinemaRequestHandler(http.server.BaseHTTPRequestHandler):
         year = data.get("year")
         synopsis = str(data.get("synopsis", "Aucun synopsis disponible.")).strip()
         poster_url = str(data.get("poster_url", "")).strip() or "https://images.unsplash.com/photo-1489599849927-2ee91cede3ba?w=600"
+        allowed_genres = ("Films cultes", "Horreur", "Animation", "Drames", "Action", "Comédie", "Romance", "Fantasy & Sci-Fi", "Comédie musicale")
+        genre = str(data.get("genre", "")).strip()
+        if genre not in allowed_genres:
+            genre = "Films cultes"
 
         with db_transaction() as (_, cursor):
             cursor.execute("SELECT id, title FROM movies WHERE LOWER(title) = LOWER(?)", (title,))
@@ -366,9 +371,9 @@ class CinemaRequestHandler(http.server.BaseHTTPRequestHandler):
             cursor.execute(
                 """
                 INSERT INTO movies (title, year, genre, runtime, synopsis, poster_url, screened_count, suggested_by, is_active)
-                VALUES (?, ?, 'Films cultes', '2h 00m', ?, ?, 0, ?, 1)
+                VALUES (?, ?, ?, '2h 00m', ?, ?, 0, ?, 1)
                 """,
-                (title, year, synopsis, poster_url, suggested_by),
+                (title, year, genre, synopsis, poster_url, suggested_by),
             )
             movie_id = cursor.lastrowid
 

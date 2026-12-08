@@ -40,8 +40,8 @@
       </div>
 
       <p class="visitor-admin-access hidden" id="visitor-admin-access">
-        Menu admin pour gérer les projections :
-        <button type="button" id="open-admin-tools-btn">ouvrir les outils</button>
+        Vous êtes actuellement en mode Admin. Pour voir le site tel que les visiteurs le voient, veuillez utiliser votre compte personnel. Modifiez le menu visiteur
+        <button type="button" id="open-admin-tools-btn">ici</button>
       </p>
 
       <!-- Vintage Separator Lines & Clean Star-Separated Menu -->
@@ -94,9 +94,15 @@
             <h2>Vos Suggestions de Film</h2>
             <p>Une idée pour la prochaine séance ?</p>
           </div>
-          <button class="btn-suggest-primary" id="open-suggest-modal-btn">
-            Ajouter une suggestion
-          </button>
+          <div class="suggestion-header-actions">
+            <label class="movie-search" for="movie-search-input">
+              <span aria-hidden="true">⌕</span>
+              <input id="movie-search-input" type="search" placeholder="Rechercher un film proposé" autocomplete="off" />
+            </label>
+            <button class="btn-suggest-primary" id="open-suggest-modal-btn">
+              Ajouter une suggestion
+            </button>
+          </div>
         </div>
 
         <!-- Filtres par genre minimalistes (Lignes de carrés et séparateurs verticaux) -->
