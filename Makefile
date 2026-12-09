@@ -15,7 +15,7 @@ DB_FILE := cinema.db
 
 help: ## Affiche la liste des commandes disponibles
 	@echo ""
-	@echo "🎬 KinepoliCS - Commandes disponibles :"
+	@echo "KinepoliCS - Commandes disponibles :"
 	@echo "------------------------------------------------------------"
 	@echo "  make help                Affiche cette aide (par défaut)"
 	@echo "  make run [PORT=8000]     Démarre le serveur backend (server.py)"
@@ -37,7 +37,7 @@ db-reset: ## Supprime cinema.db et réinitialise la base via database.py
 	@echo "Réinitialisation de la base de données ($(DB_FILE))..."
 	rm -f $(DB_FILE)
 	$(PYTHON) database.py
-	@echo "✅ Base de données recréée avec succès."
+	@echo "Base de données recréée avec succès."
 
 db-users: ## Affiche les utilisateurs enregistrés dans cinema.db
 	@if [ ! -f "$(DB_FILE)" ]; then \

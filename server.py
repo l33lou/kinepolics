@@ -1189,8 +1189,8 @@ def run_server(port=PORT):
     init_db()
     socketserver.TCPServer.allow_reuse_address = True
     with socketserver.TCPServer(("", port), CinemaRequestHandler) as httpd:
-        print(f"🎬 Student Cinema Server running at http://localhost:{port}")
-        print(f"🔑 Admin PIN is set to '{ADMIN_PIN}'")
+        print(f"KinepoliCS Server running at http://localhost:{port}")
+        print(f"Admin PIN is set to '{ADMIN_PIN}'")
         try:
             httpd.serve_forever()
         except KeyboardInterrupt:
