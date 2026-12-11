@@ -514,8 +514,11 @@ def update_order_treasury_fields(order_id: int | str, updates_dict: dict[str, An
         fields.append("is_delivered = ?")
         params.append(1 if updates_dict["is_delivered"] else 0)
     if "status" in updates_dict:
+        status = str(updates_dict["status"]).strip()
+        if status not in ("pending", "preparing", "prepared"):
+            raise ValueError("Statut de commande invalide (pending, preparing, prepared).")
         fields.append("status = ?")
-        params.append(str(updates_dict["status"]).strip())
+        params.append(status)
     if "payment_method" in updates_dict:
         method = str(updates_dict["payment_method"]).strip().lower()
         if method not in ("carte", "especes", "sumup"):

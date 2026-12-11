@@ -212,7 +212,7 @@ const API_BASE_URL = (window.location.hostname === "localhost" || window.locatio
     });
 
     if (elements.adminModeViewHost) {
-      elements.adminModeViewHost.addEventListener('change', handleCurrentOrderStatusChange);
+      elements.adminModeViewHost.addEventListener('click', handleCurrentOrderActionClick);
     }
 
     document.querySelectorAll('[data-exit-admin-mode], #exit-admin-mode-btn').forEach((button) => {
@@ -2061,15 +2061,7 @@ const API_BASE_URL = (window.location.hostname === "localhost" || window.locatio
     }
   }
 
-  async function handleCurrentOrderStatusChange(event) {
-    const select = event.target.closest('.order-status-select');
-    if (!select) return;
-
-    const orderId = select.dataset.orderId;
-    const updates = select.dataset.statusType === 'payment'
-      ? { is_paid: select.value === 'paid' }
-      : { status: select.value === 'prepared' ? 'prepared' : 'pending' };
-
+  async function saveCurrentOrderUpdates(orderId, updates) {
     try {
       const res = await authFetch(`/api/orders/${orderId}`, {
         method: 'PATCH',
@@ -2089,33 +2081,75 @@ const API_BASE_URL = (window.location.hostname === "localhost" || window.locatio
     }
   }
 
+  function getCurrentOrderProgress(order) {
+    if (order.is_delivered) return 3;
+    if (order.status === 'prepared') return 2;
+    if (order.status === 'preparing') return 1;
+    return 0;
+  }
+
+  async function handleCurrentOrderActionClick(event) {
+    const paymentButton = event.target.closest('.order-payment-toggle');
+    if (paymentButton) {
+      await saveCurrentOrderUpdates(paymentButton.dataset.orderId, {
+        is_paid: paymentButton.getAttribute('aria-pressed') !== 'true',
+      });
+      return;
+    }
+
+    const stepButton = event.target.closest('.order-step-toggle');
+    if (!stepButton) return;
+
+    const order = state.treasuryOrders.find(
+      (candidate) => String(candidate.id) === stepButton.dataset.orderId
+    );
+    if (!order) return;
+
+    const currentProgress = getCurrentOrderProgress(order);
+    let updates;
+    if (stepButton.dataset.step === 'preparing') {
+      updates = currentProgress >= 1
+        ? { status: 'pending', is_delivered: false }
+        : { status: 'preparing' };
+    } else if (stepButton.dataset.step === 'prepared') {
+      updates = currentProgress >= 2
+        ? { status: 'preparing', is_delivered: false }
+        : { status: 'prepared' };
+    } else if (stepButton.dataset.step === 'delivered') {
+      updates = order.is_delivered
+        ? { is_delivered: false }
+        : { status: 'prepared', is_delivered: true };
+    } else {
+      return;
+    }
+
+    await saveCurrentOrderUpdates(order.id, updates);
+  }
+
   function renderCurrentOrders() {
     if (!elements.adminModeViewHost) return;
 
     const orders = state.treasuryOrders || [];
-    const quantities = new Map();
+    const activeOrders = orders.filter((order) => !order.is_delivered);
+    const finishedOrders = orders.filter((order) => Boolean(order.is_delivered));
+    const paymentToggle = (order) => `
+      <button type="button"
+              class="order-payment-toggle ${order.is_paid ? 'is-paid' : ''}"
+              data-order-id="${order.id}"
+              aria-pressed="${Boolean(order.is_paid)}">
+        ${order.is_paid ? 'Payée' : 'À encaisser'}
+      </button>`;
 
-    orders.forEach((order) => {
-      (order.items || []).forEach((item) => {
-        const key = item.product_name || 'Produit';
-        quantities.set(key, (quantities.get(key) || 0) + Number(item.quantity || 0));
-      });
-    });
-
-    const preparationRows = [...quantities.entries()]
-      .sort(([nameA], [nameB]) => nameA.localeCompare(nameB))
-      .map(([name, quantity]) => `
-        <div class="order-aggregate-row">
-          <strong>${escapeHtml(name)}</strong>
-          <span>× ${quantity}</span>
-        </div>`).join('');
-
-    const orderCards = orders.map((order) => {
+    const orderCards = activeOrders.map((order) => {
       const items = (order.items || []).map((item) =>
         `${escapeHtml(item.product_name)} × ${item.quantity}`
       ).join(' · ');
-      const prepValue = order.status === 'prepared' ? 'prepared' : 'ordered';
-      const paymentValue = order.is_paid ? 'paid' : 'collect';
+      const progress = getCurrentOrderProgress(order);
+      const steps = [
+        { key: 'preparing', label: 'En préparation', progress: 1 },
+        { key: 'prepared', label: 'Prête', progress: 2 },
+        { key: 'delivered', label: 'Récupérée', progress: 3 },
+      ];
 
       return `
         <article class="current-order-card">
@@ -2123,41 +2157,75 @@ const API_BASE_URL = (window.location.hostname === "localhost" || window.locatio
             <div>
               <strong>${escapeHtml(order.customer_name)}</strong>
               <small>${escapeHtml(order.order_code)} · ${escapeHtml(order.payment_method || 'carte')}</small>
+              <p class="current-order-items">${items || 'Détail indisponible'}</p>
             </div>
-            <strong>${formatEuros(order.total_price)}</strong>
+            <div class="current-order-meta">
+              <strong>${formatEuros(order.total_price)}</strong>
+              ${paymentToggle(order)}
+            </div>
           </div>
-          <p class="current-order-items">${items || 'Détail indisponible'}</p>
-          <div class="current-order-controls">
-            <label>Préparation
-              <select class="order-status-select" data-status-type="prep" data-order-id="${order.id}">
-                <option value="ordered" ${prepValue === 'ordered' ? 'selected' : ''}>Commandé</option>
-                <option value="prepared" ${prepValue === 'prepared' ? 'selected' : ''}>Préparé</option>
-              </select>
-            </label>
-            <label>Paiement
-              <select class="order-status-select" data-status-type="payment" data-order-id="${order.id}">
-                <option value="collect" ${paymentValue === 'collect' ? 'selected' : ''}>À encaisser</option>
-                <option value="paid" ${paymentValue === 'paid' ? 'selected' : ''}>Payé</option>
-              </select>
-            </label>
+          <ol class="current-order-timeline" aria-label="Suivi de la commande">
+            ${steps.map((step) => {
+              const isComplete = progress >= step.progress;
+              return `
+                <li class="current-order-step ${isComplete ? 'is-complete' : ''}">
+                  <button type="button"
+                          class="order-step-toggle"
+                          data-order-id="${order.id}"
+                          data-step="${step.key}"
+                          aria-label="${isComplete ? 'Annuler' : 'Valider'} l’étape ${step.label}"
+                          aria-pressed="${isComplete}">
+                    <span aria-hidden="true">${isComplete ? '✓' : ''}</span>
+                  </button>
+                  <span class="current-order-step-label">${step.label}</span>
+                </li>`;
+            }).join('')}
+          </ol>
+        </article>`;
+    }).join('');
+
+    const finishedRows = finishedOrders.map((order) => {
+      const items = (order.items || []).map((item) =>
+        `${escapeHtml(item.product_name)} × ${item.quantity}`
+      ).join(' · ');
+
+      return `
+        <article class="current-order-complete-row">
+          <div class="current-order-complete-main">
+            <strong>${escapeHtml(order.customer_name)} · ${escapeHtml(order.order_code)}</strong>
+            <span>${items || 'Détail indisponible'}</span>
           </div>
+          <strong class="current-order-complete-price">${formatEuros(order.total_price)}</strong>
+          ${paymentToggle(order)}
+          <button type="button"
+                  class="order-step-toggle current-order-reopen"
+                  data-order-id="${order.id}"
+                  data-step="delivered"
+                  aria-label="Rouvrir la commande ${escapeHtml(order.order_code)}">
+            Rouvrir
+          </button>
         </article>`;
     }).join('');
 
     elements.adminModeViewHost.innerHTML = `
-      <div class="current-orders-view">
-        <div class="admin-view-header">
+      <section class="admin-users-panel current-orders-view" aria-label="Commandes en cours">
+        <div class="admin-users-panel-header">
           <h2>COMMANDES EN COURS</h2>
-          <p>Préparation réelle des commandes de la projection.</p>
+          <p>Suivi de la préparation et du retrait des commandes.</p>
         </div>
-        <section class="order-aggregate">
-          <h3>À préparer</h3>
-          ${preparationRows || '<p class="stats-empty">Aucune commande à préparer.</p>'}
+        <section class="current-orders-section" aria-label="Commandes à traiter">
+          <h3>En cours <span>${activeOrders.length}</span></h3>
+          <div class="current-orders-list">
+            ${orderCards || '<p class="stats-empty">Aucune commande en cours.</p>'}
+          </div>
         </section>
-        <div class="current-orders-list">
-          ${orderCards || '<p class="stats-empty">Aucune commande enregistrée.</p>'}
-        </div>
-      </div>`;
+        <section class="current-orders-section current-orders-finished" aria-label="Commandes terminées">
+          <h3>Terminées <span>${finishedOrders.length}</span></h3>
+          <div class="current-order-completed-list">
+            ${finishedRows || '<p class="stats-empty">Aucune commande terminée.</p>'}
+          </div>
+        </section>
+      </section>`;
   }
 
   async function handleTreasuryRefillSubmit(event) {

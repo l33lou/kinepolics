@@ -57,6 +57,23 @@ class AppDatabaseTests(unittest.TestCase):
             cursor.execute("SELECT username FROM users WHERE username = ?", ("test-user",))
             self.assertEqual(cursor.fetchone()[0], "test-user")
 
+    def test_order_preparation_status_supports_timeline_steps(self):
+        with database.db_transaction() as (_, cursor):
+            cursor.execute(
+                "INSERT INTO orders (order_code, customer_name, total_price) VALUES (?, ?, ?)",
+                ("POP-001", "Test User", 5.0),
+            )
+            order_id = cursor.lastrowid
+
+        updated = database.update_order_treasury_fields(order_id, {"status": "preparing"})
+        self.assertEqual(updated["status"], "preparing")
+
+        updated = database.update_order_treasury_fields(order_id, {"status": "prepared"})
+        self.assertEqual(updated["status"], "prepared")
+
+        with self.assertRaisesRegex(ValueError, "Statut de commande invalide"):
+            database.update_order_treasury_fields(order_id, {"status": "unknown"})
+
     def test_turso_url_never_falls_back_to_local_sqlite(self):
         class BrokenLibsqlDriver:
             @staticmethod
