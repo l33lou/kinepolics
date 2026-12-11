@@ -19,6 +19,7 @@ from database import (
     DB_PATH,
     _rows_to_dicts,
     add_treasury_refill,
+    update_treasury_refill,
     db_transaction,
     delete_order_by_id,
     get_db,
@@ -220,7 +221,13 @@ class CinemaRequestHandler(http.server.BaseHTTPRequestHandler):
 
     def do_PATCH(self):
         path = urllib.parse.urlparse(self.path).path
-        if path.startswith("/api/orders/"):
+        if path.startswith("/api/admin/treasury/refills/"):
+            admin = self.require_admin()
+            if not admin:
+                return
+            refill_id = path[len("/api/admin/treasury/refills/"):]
+            self.handle_patch_treasury_refill(refill_id)
+        elif path.startswith("/api/orders/"):
             if not self.get_current_user() and not self.check_admin_auth():
                 return self.send_json({"error": "Authentification requise."}, 401)
             order_id = path[len("/api/orders/"):]
@@ -541,6 +548,27 @@ class CinemaRequestHandler(http.server.BaseHTTPRequestHandler):
         refill = add_treasury_refill(description, amount, refill_date)
         self.send_json({"success": True, "refill": refill}, 201)
 
+    def handle_patch_treasury_refill(self, refill_id):
+        data = self.parse_json_body()
+        if not isinstance(data, dict):
+            return self.send_json({"error": "Corps de requête invalide."}, 400)
+
+        description = str(data.get("description", "")).strip()
+        refill_date = str(data.get("refill_date", "")).strip()
+        try:
+            amount = float(data.get("amount", 0))
+            date.fromisoformat(refill_date)
+        except (TypeError, ValueError):
+            return self.send_json({"error": "Date ou montant invalide."}, 400)
+
+        if not description or not math.isfinite(amount) or amount <= 0:
+            return self.send_json({"error": "Indiquez un libellé et un coût supérieur à 0 €."}, 400)
+
+        refill = update_treasury_refill(refill_id, description, amount, refill_date)
+        if refill is None:
+            return self.send_json({"error": "Dépense introuvable."}, 404)
+        self.send_json({"success": True, "refill": refill})
+
     def handle_get_single_order(self, code_or_id):
         with db_transaction() as (_, cursor):
             cursor.execute("SELECT * FROM orders WHERE order_code = ? OR id = ?", (code_or_id, code_or_id))
@@ -557,6 +585,9 @@ class CinemaRequestHandler(http.server.BaseHTTPRequestHandler):
         data = self.parse_json_body()
         if data is None:
             return self.send_json({"error": "Invalid request body"}, 400)
+
+        if data.get("status") == "cancelled" and not self.require_admin():
+            return
 
         try:
             updated = update_order_treasury_fields(order_id, data)

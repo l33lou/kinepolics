@@ -515,8 +515,8 @@ def update_order_treasury_fields(order_id: int | str, updates_dict: dict[str, An
         params.append(1 if updates_dict["is_delivered"] else 0)
     if "status" in updates_dict:
         status = str(updates_dict["status"]).strip()
-        if status not in ("pending", "preparing", "prepared"):
-            raise ValueError("Statut de commande invalide (pending, preparing, prepared).")
+        if status not in ("pending", "preparing", "prepared", "cancelled"):
+            raise ValueError("Statut de commande invalide (pending, preparing, prepared, cancelled).")
         fields.append("status = ?")
         params.append(status)
     if "payment_method" in updates_dict:
@@ -568,6 +568,29 @@ def add_treasury_refill(description: str, amount: float, refill_date: str) -> di
         refill_id = cursor.lastrowid
         cursor.execute("SELECT * FROM treasury_refills WHERE id = ?", (refill_id,))
         return _rows_to_dicts(cursor, cursor.fetchall())[0]
+
+
+def update_treasury_refill(
+    refill_id: int | str,
+    description: str,
+    amount: float,
+    refill_date: str,
+) -> dict[str, Any] | None:
+    """Met à jour le libellé, le montant et la date d'une dépense."""
+    with db_transaction() as (_, cursor):
+        cursor.execute(
+            """
+            UPDATE treasury_refills
+            SET description = ?, amount = ?, refill_date = ?
+            WHERE id = ?
+            """,
+            (description.strip(), round(amount, 2), refill_date, refill_id),
+        )
+        if cursor.rowcount == 0:
+            return None
+        cursor.execute("SELECT * FROM treasury_refills WHERE id = ?", (refill_id,))
+        rows = _rows_to_dicts(cursor, cursor.fetchall())
+        return rows[0] if rows else None
 
 
 if __name__ == "__main__":

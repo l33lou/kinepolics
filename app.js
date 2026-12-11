@@ -41,6 +41,7 @@ const API_BASE_URL = (window.location.hostname === "localhost" || window.locatio
     selectedReviewRating: 5,
     treasuryOrders: [],
     treasuryRefills: [],
+    editingTreasuryRefillId: null,
     adminMode: null,
     returnToVisitor: false,
     authMode: 'login', // 'login' or 'register'
@@ -164,10 +165,14 @@ const API_BASE_URL = (window.location.hostname === "localhost" || window.locatio
     adminRefillToggle: document.getElementById('admin-refill-toggle'),
     adminRefillModal: document.getElementById('admin-refill-modal'),
     closeAdminRefillModalBtn: document.getElementById('close-admin-refill-modal-btn'),
+    adminRefillModalTitle: document.getElementById('admin-refill-modal-title'),
+    adminRefillSubmit: document.getElementById('admin-refill-submit'),
     adminTreasuryList: document.getElementById('admin-treasury-list'),
     adminRefillForm: document.getElementById('admin-refill-form'),
     adminRefillList: document.getElementById('admin-refill-list'),
     adminRefillDate: document.getElementById('admin-refill-date'),
+    adminRefillDescription: document.getElementById('admin-refill-description'),
+    adminRefillAmount: document.getElementById('admin-refill-amount'),
     adminModeBar: document.getElementById('admin-mode-bar'),
     adminModeHost: document.getElementById('admin-mode-host'),
     adminModeViewHost: document.getElementById('admin-mode-view-host'),
@@ -221,8 +226,18 @@ const API_BASE_URL = (window.location.hostname === "localhost" || window.locatio
 
     if (elements.adminRefillToggle) {
       elements.adminRefillToggle.addEventListener('click', () => {
-        elements.adminRefillModal?.classList.remove('hidden');
-        elements.adminRefillDate.value = localDateInputValue();
+        openTreasuryRefillModal();
+      });
+    }
+
+    if (elements.adminTreasuryList) {
+      elements.adminTreasuryList.addEventListener('click', (event) => {
+        const editButton = event.target.closest('.treasury-refill-edit');
+        if (!editButton) return;
+        const refill = state.treasuryRefills.find(
+          (item) => String(item.id) === editButton.dataset.refillId
+        );
+        if (refill) openTreasuryRefillModal(refill);
       });
     }
 
@@ -1969,6 +1984,21 @@ const API_BASE_URL = (window.location.hostname === "localhost" || window.locatio
 
   function closeAdminRefillModal() {
     elements.adminRefillModal?.classList.add('hidden');
+    state.editingTreasuryRefillId = null;
+    elements.adminRefillForm?.reset();
+    elements.adminRefillModalTitle.textContent = 'ENREGISTRER UNE DÉPENSE';
+    elements.adminRefillSubmit.textContent = 'Ajouter la dépense';
+  }
+
+  function openTreasuryRefillModal(refill = null) {
+    state.editingTreasuryRefillId = refill ? refill.id : null;
+    elements.adminRefillForm.reset();
+    elements.adminRefillDescription.value = refill ? refill.description : '';
+    elements.adminRefillAmount.value = refill ? Number(refill.amount).toFixed(2) : '';
+    elements.adminRefillDate.value = refill ? refill.refill_date : localDateInputValue();
+    elements.adminRefillModalTitle.textContent = refill ? 'MODIFIER LA DÉPENSE' : 'ENREGISTRER UNE DÉPENSE';
+    elements.adminRefillSubmit.textContent = refill ? 'Enregistrer les modifications' : 'Ajouter la dépense';
+    elements.adminRefillModal.classList.remove('hidden');
   }
 
   function formatEuros(amount) {
@@ -2027,8 +2057,11 @@ const API_BASE_URL = (window.location.hostname === "localhost" || window.locatio
 
           const refillRows = day.refills.map((refill) => `
             <div class="treasury-refill-row treasury-refill-row-negative">
-              <span><strong>${escapeHtml(refill.description)}</strong><small>Dépense</small></span>
-              <strong>− ${formatEuros(refill.amount)}</strong>
+              <div class="treasury-refill-main">
+                <span class="treasury-refill-description"><strong>${escapeHtml(refill.description)}</strong><small>Dépense</small></span>
+                ${state.isAdmin ? `<button type="button" class="treasury-refill-edit" data-refill-id="${refill.id}">Modifier</button>` : ''}
+              </div>
+              <strong class="treasury-refill-amount">− ${formatEuros(refill.amount)}</strong>
             </div>`).join('');
 
           let summaryAmount = '';
@@ -2089,6 +2122,17 @@ const API_BASE_URL = (window.location.hostname === "localhost" || window.locatio
   }
 
   async function handleCurrentOrderActionClick(event) {
+    const cancelButton = event.target.closest('.order-cancel-toggle');
+    if (cancelButton) {
+      if (!state.isAdmin) return;
+      const isCancelled = cancelButton.getAttribute('aria-pressed') === 'true';
+      await saveCurrentOrderUpdates(cancelButton.dataset.orderId, {
+        status: isCancelled ? 'pending' : 'cancelled',
+        is_delivered: false,
+      });
+      return;
+    }
+
     const paymentButton = event.target.closest('.order-payment-toggle');
     if (paymentButton) {
       await saveCurrentOrderUpdates(paymentButton.dataset.orderId, {
@@ -2130,8 +2174,39 @@ const API_BASE_URL = (window.location.hostname === "localhost" || window.locatio
     if (!elements.adminModeViewHost) return;
 
     const orders = state.treasuryOrders || [];
-    const activeOrders = orders.filter((order) => !order.is_delivered);
-    const finishedOrders = orders.filter((order) => Boolean(order.is_delivered));
+    const isCancelled = (order) =>
+      ['cancelled', 'canceled'].includes(String(order.status || '').toLowerCase());
+    const activeOrders = orders.filter((order) => !order.is_delivered && !isCancelled(order));
+    const ordersToPrepare = orders.filter((order) =>
+      !order.is_delivered
+      && order.status !== 'prepared'
+      && !isCancelled(order)
+    );
+    const preparationTotals = new Map();
+    let preparationItemCount = 0;
+
+    ordersToPrepare.forEach((order) => {
+      (order.items || []).forEach((item) => {
+        const quantity = Number(item.quantity || 0);
+        const productName = item.product_name || 'Produit';
+        preparationItemCount += quantity;
+        preparationTotals.set(productName, (preparationTotals.get(productName) || 0) + quantity);
+      });
+    });
+
+    const preparationSummary = `
+      <div class="order-preparation-summary" aria-label="Récapitulatif des articles à préparer">
+        <div class="order-preparation-summary-heading">
+          <strong>À préparer</strong>
+          <span>${ordersToPrepare.length} ${ordersToPrepare.length > 1 ? 'commandes' : 'commande'} · ${preparationItemCount} ${preparationItemCount > 1 ? 'articles' : 'article'}</span>
+        </div>
+        ${preparationTotals.size
+          ? `<ul>${[...preparationTotals.entries()]
+            .sort(([nameA], [nameB]) => nameA.localeCompare(nameB))
+            .map(([name, quantity]) => `<li><span>${escapeHtml(name)}</span><strong>× ${quantity}</strong></li>`)
+            .join('')}</ul>`
+          : '<p>Aucun article à préparer.</p>'}
+      </div>`;
     const paymentToggle = (order) => `
       <button type="button"
               class="order-payment-toggle ${order.is_paid ? 'is-paid' : ''}"
@@ -2146,7 +2221,7 @@ const API_BASE_URL = (window.location.hostname === "localhost" || window.locatio
       ).join(' · ');
       const progress = getCurrentOrderProgress(order);
       const steps = [
-        { key: 'preparing', label: 'En préparation', progress: 1 },
+        { key: 'preparing', label: 'Commandée', progress: 1 },
         { key: 'prepared', label: 'Prête', progress: 2 },
         { key: 'delivered', label: 'Récupérée', progress: 3 },
       ];
@@ -2162,6 +2237,11 @@ const API_BASE_URL = (window.location.hostname === "localhost" || window.locatio
             <div class="current-order-meta">
               <strong>${formatEuros(order.total_price)}</strong>
               ${paymentToggle(order)}
+              ${state.isAdmin ? `
+                <button type="button"
+                        class="order-cancel-toggle"
+                        data-order-id="${order.id}"
+                        aria-pressed="false">Annuler</button>` : ''}
             </div>
           </div>
           <ol class="current-order-timeline" aria-label="Suivi de la commande">
@@ -2184,29 +2264,6 @@ const API_BASE_URL = (window.location.hostname === "localhost" || window.locatio
         </article>`;
     }).join('');
 
-    const finishedRows = finishedOrders.map((order) => {
-      const items = (order.items || []).map((item) =>
-        `${escapeHtml(item.product_name)} × ${item.quantity}`
-      ).join(' · ');
-
-      return `
-        <article class="current-order-complete-row">
-          <div class="current-order-complete-main">
-            <strong>${escapeHtml(order.customer_name)} · ${escapeHtml(order.order_code)}</strong>
-            <span>${items || 'Détail indisponible'}</span>
-          </div>
-          <strong class="current-order-complete-price">${formatEuros(order.total_price)}</strong>
-          ${paymentToggle(order)}
-          <button type="button"
-                  class="order-step-toggle current-order-reopen"
-                  data-order-id="${order.id}"
-                  data-step="delivered"
-                  aria-label="Rouvrir la commande ${escapeHtml(order.order_code)}">
-            Rouvrir
-          </button>
-        </article>`;
-    }).join('');
-
     elements.adminModeViewHost.innerHTML = `
       <section class="admin-users-panel current-orders-view" aria-label="Commandes en cours">
         <div class="admin-users-panel-header">
@@ -2215,14 +2272,9 @@ const API_BASE_URL = (window.location.hostname === "localhost" || window.locatio
         </div>
         <section class="current-orders-section" aria-label="Commandes à traiter">
           <h3>En cours <span>${activeOrders.length}</span></h3>
+          ${preparationSummary}
           <div class="current-orders-list">
             ${orderCards || '<p class="stats-empty">Aucune commande en cours.</p>'}
-          </div>
-        </section>
-        <section class="current-orders-section current-orders-finished" aria-label="Commandes terminées">
-          <h3>Terminées <span>${finishedOrders.length}</span></h3>
-          <div class="current-order-completed-list">
-            ${finishedRows || '<p class="stats-empty">Aucune commande terminée.</p>'}
           </div>
         </section>
       </section>`;
@@ -2233,23 +2285,25 @@ const API_BASE_URL = (window.location.hostname === "localhost" || window.locatio
     const formData = new FormData(elements.adminRefillForm);
     const refill = Object.fromEntries(formData.entries());
     refill.amount = Number(refill.amount);
+    const editingRefillId = state.editingTreasuryRefillId;
 
     try {
-      const res = await authFetch('/api/admin/treasury/refills', {
-        method: 'POST',
+      const url = editingRefillId
+        ? `/api/admin/treasury/refills/${editingRefillId}`
+        : '/api/admin/treasury/refills';
+      const res = await authFetch(url, {
+        method: editingRefillId ? 'PATCH' : 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(refill),
       });
       const data = await res.json();
       if (!res.ok) {
-        showToast(data.error || 'Impossible d’enregistrer le réassort.', 'error');
+        showToast(data.error || 'Impossible d’enregistrer la dépense.', 'error');
         return;
       }
-      elements.adminRefillForm.reset();
       closeAdminRefillModal();
-      elements.adminRefillDate.value = new Date().toLocaleDateString('en-CA');
-      showToast('Réassort enregistré.', 'success');
-      loadAdminTreasury();
+      showToast(editingRefillId ? 'Dépense modifiée.' : 'Dépense enregistrée.', 'success');
+      await loadAdminTreasury();
     } catch (err) {
       console.error(err);
       showToast('Erreur réseau.', 'error');
@@ -2307,8 +2361,8 @@ const API_BASE_URL = (window.location.hostname === "localhost" || window.locatio
               const toggleLabel = u.is_admin ? 'Révoquer admin' : 'Nommer admin';
 
               return `
-                <tr>
-                  <td><strong>${escapeHtml(u.username)}</strong>${isSelf ? ' <span style="color: var(--text-muted); font-size: 0.78rem;">(Vous)</span>' : ''}</td>
+                <tr class="${isSelf ? 'is-current-user' : ''}">
+                  <td><strong>${escapeHtml(u.username)}</strong></td>
                   <td>${roleBadge}</td>
                   <td style="font-family: var(--font-typewriter); font-size: 0.8rem; color: var(--text-muted);">${escapeHtml(dateStr)}</td>
                   <td>

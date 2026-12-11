@@ -71,8 +71,26 @@ class AppDatabaseTests(unittest.TestCase):
         updated = database.update_order_treasury_fields(order_id, {"status": "prepared"})
         self.assertEqual(updated["status"], "prepared")
 
+        updated = database.update_order_treasury_fields(order_id, {"status": "cancelled"})
+        self.assertEqual(updated["status"], "cancelled")
+
         with self.assertRaisesRegex(ValueError, "Statut de commande invalide"):
             database.update_order_treasury_fields(order_id, {"status": "unknown"})
+
+    def test_treasury_refill_can_be_updated(self):
+        refill = database.add_treasury_refill("Ancienne dépense", 10.0, "2026-12-01")
+
+        updated = database.update_treasury_refill(
+            refill["id"],
+            "Dépense corrigée",
+            12.5,
+            "2026-12-02",
+        )
+
+        self.assertEqual(updated["description"], "Dépense corrigée")
+        self.assertEqual(updated["amount"], 12.5)
+        self.assertEqual(updated["refill_date"], "2026-12-02")
+        self.assertIsNone(database.update_treasury_refill(99999, "Introuvable", 1, "2026-12-02"))
 
     def test_turso_url_never_falls_back_to_local_sqlite(self):
         class BrokenLibsqlDriver:
