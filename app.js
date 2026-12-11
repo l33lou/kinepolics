@@ -890,6 +890,7 @@ const API_BASE_URL = (window.location.hostname === "localhost" || window.locatio
 
     const normalizedTab = resolveTabId(tabId);
     if (normalizedTab) {
+      document.body.classList.add('menu-active');
       localStorage.setItem('cinema_active_tab', normalizedTab);
       const shortHash = normalizedTab.replace('-section', '');
       if (window.location.hash !== `#${shortHash}`) {

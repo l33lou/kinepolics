@@ -174,16 +174,12 @@ body {
 
 body.menu-active .hero-poster {
   min-height: auto;
-  padding: 1rem 0 0 0;
+  padding-top: 1rem;
+  padding-bottom: 0;
 }
 
-body.menu-active .hero-content,
 body.menu-active .banner-wrapper {
-  opacity: 0;
-  max-height: 0;
-  margin: 0;
-  transform: translateY(-40px);
-  pointer-events: none;
+  margin: 0.75rem 0 1rem;
 }
 
 .hero-content {
@@ -869,7 +865,7 @@ body.menu-active .banner-wrapper {
   width: 100%;
   letter-spacing: 0;
   line-height: 1;
-  font-size: 16.5cqi; 
+  font-size: 16.5cqi;
   border-bottom: 6px double var(--border-main);
   padding-bottom: 10px;
   margin-bottom: 20px;
@@ -2180,7 +2176,7 @@ body.admin-mode-active .admin-mode-bar {
   width: 100%;
   letter-spacing: 0;
   line-height: 1;
-  font-size: 16.5cqi;
+  font-size: clamp(2rem, 7vw, 4.5rem);
   text-transform: none;
   border-bottom: 6px double var(--border-main);
   padding-bottom: 10px;
@@ -2288,10 +2284,6 @@ body.admin-mode-active .admin-compact-header h1 {
     flex-direction: column;
     align-items: center;
     justify-content: flex-start;
-  }
-
-  .page-layout .website-ticket {
-    flex: 0 1 850px;
   }
 
   .admin-sidebar-stack {
