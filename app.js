@@ -627,7 +627,7 @@ const API_BASE_URL = (window.location.hostname === "localhost" || window.locatio
         .map(
           (m) => `
         <div class="suggest-result-item" data-tmdb-id="${m.id}">
-          <img src="${escapeHtml(m.poster_url)}" alt="${escapeHtml(m.title)}" class="suggest-result-poster" />
+          <img src="${escapeHtml(m.poster_url || 'visuals/logo_kinepolics_rounded.png')}" alt="${escapeHtml(m.poster_url ? m.title : 'Affiche indisponible')}" class="suggest-result-poster${m.poster_url ? '' : ' poster-placeholder'}" />
           <div class="suggest-result-text">
             <strong>${escapeHtml(m.title)}</strong>
             <span>${m.year || ''}</span>
@@ -638,6 +638,13 @@ const API_BASE_URL = (window.location.hostname === "localhost" || window.locatio
         .join('');
 
       dropdown.classList.remove('hidden');
+
+      dropdown.querySelectorAll('.suggest-result-poster:not(.poster-placeholder)').forEach((poster) => {
+        poster.addEventListener('error', () => {
+          poster.src = 'visuals/logo_kinepolics_rounded.png';
+          poster.classList.add('poster-placeholder');
+        }, { once: true });
+      });
 
       dropdown.querySelectorAll('.suggest-result-item').forEach((item, index) => {
         item.addEventListener('click', () => {
@@ -662,7 +669,15 @@ const API_BASE_URL = (window.location.hostname === "localhost" || window.locatio
     const submitBtn = document.getElementById('submit-suggest-btn');
 
     if (titleInput) titleInput.value = movie.title;
-    if (previewPoster) previewPoster.src = movie.poster_url;
+    if (previewPoster) {
+      previewPoster.src = movie.poster_url || 'visuals/logo_kinepolics_rounded.png';
+      previewPoster.classList.toggle('poster-placeholder', !movie.poster_url);
+      previewPoster.onerror = () => {
+        previewPoster.onerror = null;
+        previewPoster.src = 'visuals/logo_kinepolics_rounded.png';
+        previewPoster.classList.add('poster-placeholder');
+      };
+    }
     if (previewTitle) previewTitle.textContent = movie.title;
     if (previewYear) previewYear.textContent = movie.year ? `(${movie.year})` : '';
     if (previewSynopsis) previewSynopsis.textContent = movie.synopsis;
@@ -945,6 +960,7 @@ const API_BASE_URL = (window.location.hostname === "localhost" || window.locatio
 
     elements.moviesGrid.innerHTML = filteredMovies
       .map((m) => {
+        const hasPoster = Boolean(m.poster_url);
         const adminControls = state.isAdmin
           ? `
             <div class="admin-movie-actions">
@@ -961,9 +977,9 @@ const API_BASE_URL = (window.location.hostname === "localhost" || window.locatio
         return `
         <div class="movie-card" data-movie-id="${m.id}">
           <div class="movie-poster-wrapper">
-            <img src="${escapeHtml(m.poster_url || 'https://images.unsplash.com/photo-1489599849927-2ee91cede3ba?w=600')}" 
-                 alt="${escapeHtml(m.title)}" 
-                 class="movie-poster"
+              <img src="${escapeHtml(m.poster_url || 'visuals/logo_kinepolics_rounded.png')}"
+                alt="${escapeHtml(hasPoster ? m.title : 'Affiche indisponible')}"
+              class="movie-poster${hasPoster ? '' : ' poster-placeholder'}"
                  loading="lazy" />
             <div class="movie-overlay-badges">
               <span class="badge-genre">${escapeHtml(m.genre || 'Suggestion')}</span>
@@ -990,6 +1006,13 @@ const API_BASE_URL = (window.location.hostname === "localhost" || window.locatio
       `;
       })
       .join('');
+
+    elements.moviesGrid.querySelectorAll('.movie-poster:not(.poster-placeholder)').forEach((poster) => {
+      poster.addEventListener('error', () => {
+        poster.src = 'visuals/logo_kinepolics_rounded.png';
+        poster.classList.add('poster-placeholder');
+      }, { once: true });
+    });
 
     if (state.isAdmin) {
       elements.moviesGrid.querySelectorAll('.btn-admin-delete').forEach((btn) => {
@@ -1957,7 +1980,6 @@ const API_BASE_URL = (window.location.hostname === "localhost" || window.locatio
     const day = String(now.getDate()).padStart(2, '0');
     return `${now.getFullYear()}-${month}-${day}`;
   }
-  elements.adminRefillDate.value = localDateInputValue();
   elements.adminRefillDate.value = localDateInputValue();
 
   function renderAdminTreasury(orders, refills = []) {

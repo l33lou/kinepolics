@@ -443,6 +443,14 @@ body.menu-active .banner-wrapper {
   object-position: top center;
 }
 
+.suggest-result-poster.poster-placeholder,
+.suggest-preview-poster.poster-placeholder,
+.movie-poster.poster-placeholder {
+  object-fit: contain;
+  padding: 8px;
+  background-color: var(--bg-ticket);
+}
+
 .movie-info {
   height: 208px;
   min-height: 0;

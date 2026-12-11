@@ -1,5 +1,6 @@
 import base64
 import hashlib
+import hmac
 import http.server
 import json
 import math
@@ -11,6 +12,7 @@ import sqlite3
 import urllib.parse
 import urllib.request
 from datetime import date
+from typing import Any
 
 from database import (
     BASE_DIR,
@@ -20,15 +22,19 @@ from database import (
     db_transaction,
     delete_order_by_id,
     get_db,
+    get_database_backend_name,
     get_orders_history_and_treasury,
     init_db,
+    is_production_environment,
+    normalize_movie_title,
     update_order_treasury_fields,
 )
 
 PORT = int(os.environ.get("PORT", 8000))
 VISUALS_DIR = os.path.join(BASE_DIR, "visuals")
-ADMIN_PIN = os.environ.get("ADMIN_PIN", "cleopatre100")
-TMDB_API_KEY = os.environ.get("TMDB_API_KEY", "36714c952f9cd9e486626a91fd3d16fe")
+ADMIN_PIN = os.environ.get("ADMIN_PIN", "").strip()
+TMDB_API_KEY = os.environ.get("TMDB_API_KEY", "").strip()
+ADMIN_RESET_ENABLED = os.environ.get("ENABLE_ADMIN_RESET", "").lower() == "true"
 
 
 class CinemaRequestHandler(http.server.BaseHTTPRequestHandler):
@@ -97,7 +103,7 @@ class CinemaRequestHandler(http.server.BaseHTTPRequestHandler):
         if user and user["is_admin"]:
             return True
         pin = self.headers.get("X-Admin-Pin", "")
-        return pin == ADMIN_PIN
+        return bool(ADMIN_PIN) and hmac.compare_digest(pin, ADMIN_PIN)
 
     def do_GET(self):
         parsed_url = urllib.parse.urlparse(self.path)
@@ -136,7 +142,7 @@ class CinemaRequestHandler(http.server.BaseHTTPRequestHandler):
             self.handle_get_admin_stats()
         elif path == "/api/admin/verify":
             pin = query.get("pin", [""])[0]
-            self.send_json({"valid": pin == ADMIN_PIN})
+            self.send_json({"valid": bool(ADMIN_PIN) and hmac.compare_digest(pin, ADMIN_PIN)})
         elif path == "/api/reviews":
             movie_id = query.get("movie_id", [None])[0]
             self.handle_get_reviews(movie_id)
@@ -201,8 +207,13 @@ class CinemaRequestHandler(http.server.BaseHTTPRequestHandler):
                 return self.send_json({"error": "Unauthorized. Invalid Admin PIN."}, 401)
             self.handle_admin_add_movie()
         elif path == "/api/admin/reset":
-            if not self.check_admin_auth():
-                return self.send_json({"error": "Unauthorized. Invalid Admin PIN."}, 401)
+            if is_production_environment():
+                return self.send_json({"error": "Database reset is disabled in production."}, 404)
+            if not ADMIN_RESET_ENABLED:
+                return self.send_json({"error": "Database reset is disabled."}, 404)
+            user = self.get_current_user()
+            if not user or not user["is_admin"]:
+                return self.send_json({"error": "Authentification administrateur requise."}, 401)
             self.handle_admin_reset()
         else:
             self.send_json({"error": "Endpoint not found"}, 404)
@@ -333,7 +344,7 @@ class CinemaRequestHandler(http.server.BaseHTTPRequestHandler):
                         "title": m.get("title") or m.get("original_title"),
                         "year": year,
                         "synopsis": m.get("overview") or "Aucun synopsis disponible.",
-                        "poster_url": f"https://image.tmdb.org/t/p/w500{poster_path}" if poster_path else "https://images.unsplash.com/photo-1489599849927-2ee91cede3ba?w=600",
+                        "poster_url": f"https://image.tmdb.org/t/p/w500{poster_path}" if poster_path else None,
                     })
                 return self.send_json({"results": candidates})
         except Exception as e:
@@ -352,14 +363,18 @@ class CinemaRequestHandler(http.server.BaseHTTPRequestHandler):
         suggested_by = str(data.get("suggested_by", "")).strip() or None
         year = data.get("year")
         synopsis = str(data.get("synopsis", "Aucun synopsis disponible.")).strip()
-        poster_url = str(data.get("poster_url", "")).strip() or "https://images.unsplash.com/photo-1489599849927-2ee91cede3ba?w=600"
+        poster_url = str(data.get("poster_url") or "").strip() or None
         allowed_genres = ("Films cultes", "Horreur", "Animation", "Drames", "Action", "Comédie", "Romance", "Fantasy & Sci-Fi", "Comédie musicale")
         genre = str(data.get("genre", "")).strip()
         if genre not in allowed_genres:
             genre = "Films cultes"
+        normalized_title = normalize_movie_title(title)
 
         with db_transaction() as (_, cursor):
-            cursor.execute("SELECT id, title FROM movies WHERE LOWER(title) = LOWER(?)", (title,))
+            cursor.execute(
+                "SELECT id, title FROM movies WHERE normalized_title = ? AND year IS ?",
+                (normalized_title, year),
+            )
             existing = _rows_to_dicts(cursor, cursor.fetchall())
             if existing:
                 return self.send_json({
@@ -370,10 +385,10 @@ class CinemaRequestHandler(http.server.BaseHTTPRequestHandler):
 
             cursor.execute(
                 """
-                INSERT INTO movies (title, year, genre, runtime, synopsis, poster_url, screened_count, suggested_by, is_active)
-                VALUES (?, ?, ?, '2h 00m', ?, ?, 0, ?, 1)
+                INSERT INTO movies (title, normalized_title, year, genre, runtime, synopsis, poster_url, screened_count, suggested_by, is_active)
+                VALUES (?, ?, ?, ?, '2h 00m', ?, ?, 0, ?, 1)
                 """,
-                (title, year, genre, synopsis, poster_url, suggested_by),
+                (title, normalized_title, year, genre, synopsis, poster_url, suggested_by),
             )
             movie_id = cursor.lastrowid
 
@@ -614,15 +629,22 @@ class CinemaRequestHandler(http.server.BaseHTTPRequestHandler):
         genre = str(data.get("genre", "Cinema Selection"))
         runtime = str(data.get("runtime", "2h 00m"))
         synopsis = str(data.get("synopsis", "Candidate film for the upcoming student movie night."))
-        poster_url = str(data.get("poster_url", "https://images.unsplash.com/photo-1489599849927-2ee91cede3ba?w=600&auto=format&fit=crop&q=80"))
+        poster_url = str(data.get("poster_url") or "").strip() or None
+        normalized_title = normalize_movie_title(title)
 
         with db_transaction() as (_, cursor):
             cursor.execute(
+                "SELECT id FROM movies WHERE normalized_title = ? AND year IS ?",
+                (normalized_title, year),
+            )
+            if cursor.fetchone():
+                return self.send_json({"error": "This movie is already in nominations."}, 409)
+            cursor.execute(
                 """
-                INSERT INTO movies (title, year, genre, runtime, synopsis, poster_url, is_active)
-                VALUES (?, ?, ?, ?, ?, ?, 1)
+                INSERT INTO movies (title, normalized_title, year, genre, runtime, synopsis, poster_url, is_active)
+                VALUES (?, ?, ?, ?, ?, ?, ?, 1)
                 """,
-                (title, year, genre, runtime, synopsis, poster_url),
+                (title, normalized_title, year, genre, runtime, synopsis, poster_url),
             )
             movie_id = cursor.lastrowid
 
@@ -1190,7 +1212,7 @@ def run_server(port=PORT):
     socketserver.TCPServer.allow_reuse_address = True
     with socketserver.TCPServer(("", port), CinemaRequestHandler) as httpd:
         print(f"KinepoliCS Server running at http://localhost:{port}")
-        print(f"Admin PIN is set to '{ADMIN_PIN}'")
+        print(f"Database backend: {get_database_backend_name()}")
         try:
             httpd.serve_forever()
         except KeyboardInterrupt:
