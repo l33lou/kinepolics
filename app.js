@@ -96,7 +96,6 @@ const API_BASE_URL = (window.location.hostname === "localhost" || window.locatio
     cartItemsList: document.getElementById('cart-items-list'),
     cartTotalDisplay: document.getElementById('cart-total-display'),
     headerCartCount: document.getElementById('cartCount') || document.getElementById('header-cart-count'),
-    checkoutNameInput: document.getElementById('checkout-name-input'),
     placeOrderBtn: document.getElementById('place-order-btn'),
     cartBrowseBtn: document.getElementById('cart-browse-btn'),
     adminAddProductBtn: document.getElementById('admin-add-product-btn'),
@@ -604,18 +603,10 @@ const API_BASE_URL = (window.location.hostname === "localhost" || window.locatio
       if (elements.userDisplayName) elements.userDisplayName.textContent = text;
       if (elements.loginBtn) elements.loginBtn.title = 'Cliquer pour se déconnecter';
       if (elements.logoutBtn) elements.logoutBtn.classList.remove('hidden');
-      if (elements.checkoutNameInput) {
-        elements.checkoutNameInput.value = state.username;
-        elements.checkoutNameInput.placeholder = '';
-      }
     } else {
       if (elements.userDisplayName) elements.userDisplayName.textContent = 'Se connecter';
       if (elements.loginBtn) elements.loginBtn.title = 'Se connecter ou créer un compte';
       if (elements.logoutBtn) elements.logoutBtn.classList.add('hidden');
-      if (elements.checkoutNameInput) {
-        elements.checkoutNameInput.value = '';
-        elements.checkoutNameInput.placeholder = 'Connectez-vous pour passer commande';
-      }
     }
 
     renderProducts();
@@ -1472,7 +1463,6 @@ const API_BASE_URL = (window.location.hostname === "localhost" || window.locatio
             <button class="qty-btn btn-qty-minus" data-qty-id="${it.product_id}" data-delta="-1">−</button>
             <span class="cart-item-qty">${it.quantity}</span>
             <button class="qty-btn btn-qty-plus" data-qty-id="${it.product_id}" data-delta="1">+</button>
-            <button class="btn-remove-item" data-remove-id="${it.product_id}" title="Supprimer">Supprimer</button>
           </div>
         </div>
       `
@@ -1486,13 +1476,6 @@ const API_BASE_URL = (window.location.hostname === "localhost" || window.locatio
           updateQuantity(id, delta);
         });
       });
-
-      elements.cartItemsList.querySelectorAll('.btn-remove-item').forEach((btn) => {
-        btn.addEventListener('click', (e) => {
-          const id = parseInt(e.currentTarget.dataset.removeId, 10);
-          removeFromCart(id);
-        });
-      });
     }
   }
 
@@ -1504,9 +1487,6 @@ const API_BASE_URL = (window.location.hostname === "localhost" || window.locatio
   }
 
   function openCart() {
-    if (state.username && elements.checkoutNameInput && !elements.checkoutNameInput.value) {
-      elements.checkoutNameInput.value = state.username;
-    }
     if (elements.cartBackdrop) elements.cartBackdrop.classList.remove('hidden');
     if (elements.cartDrawer) elements.cartDrawer.classList.add('open');
   }
@@ -1866,7 +1846,7 @@ const API_BASE_URL = (window.location.hostname === "localhost" || window.locatio
         return `
           <div class="stats-rank-row ${rank === 1 ? 'is-top' : ''}">
             <div class="stats-rank-left">
-              <span class="stats-rank-pos">#${rank}</span>
+              <span class="stats-rank-pos">${rank}</span>
               <span class="stats-rank-name">${name}</span>
             </div>
             <span class="stats-rank-metric">${metric}</span>

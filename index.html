@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>KinepoliCS</title>
   <link rel="icon" type="image/png" href="visuals/logo_kinepolics_rounded.png">
-  <link rel="stylesheet" href="style.css?v=10">
+  <link rel="stylesheet" href="style.css?v=14">
   <!-- Google Fonts for cinema styling -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -131,6 +131,9 @@
         <div class="section-header">
           <h2>LETTERBOCS</h2>
           <p>Historique des projections, notes et nuages de mots de la communauté.</p>
+          <button id="add-screening-btn" class="btn-utility" style="width: 100%; border: 1px solid var(--text-muted); border-radius: 6px; padding: 10px 12px; color: var(--text-muted); margin-top: 1rem;">
+            + Enregistrer une projection
+          </button>
         </div>
 
         <div id="history-list" class="history-list"></div>
@@ -219,37 +222,34 @@
 
     <div class="cart-backdrop hidden" id="cart-backdrop"></div>
     <aside class="cart-drawer" id="cart-drawer" aria-label="Panier">
-      <div class="cart-drawer-header">
-        <h2>Mon panier</h2>
+      <div class="cart-drawer-content">
         <button class="btn-close-drawer" id="close-cart-btn" aria-label="Fermer le panier">&times;</button>
-      </div>
-      
-      <div class="cart-drawer-body">
-        <div class="cart-items-list" id="cart-items-list"></div>
-      </div>
-
-      <div class="cart-total-bar">
-          <span>Total :</span>
-          <span class="cart-total-price" id="cart-total-display">€0.00</span>
-      </div>
-
-      <!-- Le footer de paiement est TOUJOURS enfermé à l'intérieur du drawer -->
-      <div class="cart-drawer-footer">
-        <div class="cart-checkout-name">
-          <label for="checkout-name-input">Prénom pour la commande :</label>
-          <input type="text" id="checkout-name-input" placeholder="Connectez-vous pour commander..." readonly />
+        <div class="cart-drawer-header">
+          <h2>Mon panier</h2>
         </div>
 
-        <!-- Choix du paiement -->
-        <div class="cart-payment-method" style="margin: 12px 0;">
-          <label style="display: block; font-size: 0.85rem; color: var(--text-muted); margin-bottom: 6px;">Moyen de paiement :</label>
-          <div style="display: flex; gap: 10px; flex-wrap: wrap;">
-            <label style="cursor: pointer; font-size: 0.85rem;">
-              <input type="radio" name="payment-method" value="carte" checked /> Carte ou espèces
-            </label>
-            <label style="cursor: pointer; font-size: 0.85rem;">
-              <input type="radio" name="payment-method" value="sumup" /> Lien SumUp
-            </label>
+        <div class="cart-summary-panel">
+          <div class="cart-drawer-body">
+            <div class="cart-items-list" id="cart-items-list"></div>
+          </div>
+
+          <div class="cart-drawer-footer">
+            <div class="cart-payment-method">
+              <label>Moyen de paiement :</label>
+              <div>
+                <label>
+                  <input type="radio" name="payment-method" value="carte" checked /> Carte ou espèces
+                </label>
+                <label>
+                  <input type="radio" name="payment-method" value="sumup" /> Lien SumUp
+                </label>
+              </div>
+            </div>
+          </div>
+
+          <div class="cart-total-bar">
+            <span>Total :</span>
+            <span class="cart-total-price" id="cart-total-display">€0.00</span>
           </div>
         </div>
 
